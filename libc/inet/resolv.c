@@ -1742,11 +1742,15 @@ int __read_etc_hosts_r(
 	int ret = HOST_NOT_FOUND;
 	/* make sure pointer is aligned */
 	int i = ALIGN_BUFFER_OFFSET(buf);
+
+	*h_errnop = NETDB_INTERNAL;
+	/* before the subtraction: buflen is unsigned */
+	if (buflen < (size_t)i)
+		return ERANGE;
 	buf += i;
 	buflen -= i;
 
-	*h_errnop = NETDB_INTERNAL;
-	if (/* (ssize_t)buflen < 0 || */ buflen < aliaslen
+	if (buflen < aliaslen
 		|| (buflen - aliaslen) < BUFSZ + 1)
 		return ERANGE;
 	if (parser == NULL)
@@ -3354,6 +3358,11 @@ int weak_function ns_name_unpack(const u_char *msg, const u_char *eom, const u_c
 				return -1;                    /* flag error */
 		}
 	}
+	/* the root name has no label to check the room with */
+	if (dstp >= dstlim) {
+		__set_errno(EMSGSIZE);
+		return -1;
+	}
 	*dstp = '\0';
 	if (len < 0)
 		len = srcp - src;
@@ -3593,6 +3602,11 @@ int weak_function ns_name_skip(const unsigned char **ptrptr,
 			cp += n;
 			continue;
 		case NS_TYPE_ELT: /*%< EDNS0 extended label */
+			/* labellen reads the byte behind the type */
+			if (cp >= eom) {
+				errno = EMSGSIZE;
+				return -1;
+			}
 			l = labellen(cp - 1);
 			if (l < 0) {
 				errno = EMSGSIZE; /*%< XXX */
@@ -4203,7 +4217,7 @@ int res_query(const char *dname, int class, int type,
 	unsigned char *packet = NULL;
 	struct resolv_answer a;
 
-	if (!dname || class != 1 /* CLASS_IN */) {
+	if (!dname || class != 1 /* CLASS_IN */ || anslen < 0) {
 		h_errno = NO_RECOVERY;
 		return -1;
 	}
