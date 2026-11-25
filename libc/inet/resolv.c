@@ -2245,8 +2245,18 @@ int gethostbyname_r(const char *name,
 		int need_bytes = sizeof(addr_list[0]) * (a.add_count + 1 + 1)
 				/* for 1st addr (it's in a.rdata): */
 				+ sizeof(struct in_addr);
-		/* how many bytes will 2nd and following addresses take? */
-		int ips_len = a.add_count * a.rdlength;
+		/* how many bytes will 2nd and following addresses take?
+		 * Counted in whole addresses, as they are laid out below,
+		 * so that buflen is what is really left afterwards. */
+		int ips_len = a.add_count * sizeof(struct in_addr);
+
+		/* __dns_lookup takes only whole addresses; the layout
+		 * below depends on it, so it does not take that on trust */
+		if (a.rdlength != sizeof(struct in_addr)) {
+			*h_errnop = NO_RECOVERY;
+			i = TRY_AGAIN;
+			goto free_and_ret;
+		}
 
 		buflen -= (need_bytes + ips_len);
 		if ((ssize_t)buflen < 0) {
@@ -2276,9 +2286,13 @@ int gethostbyname_r(const char *name,
 		 * (it may contain search domains attached by __dns_lookup,
 		 * or CNAME of the host if it is different from the name
 		 * we used to find it) */
-		if (a.dotted && buflen > strlen(a.dotted)) {
-			strcpy(buf, a.dotted);
-			alias0 = buf;
+		if (a.dotted) {
+			size_t namelen = strlen(a.dotted);
+
+			if (namelen < buflen) {
+				memcpy(buf, a.dotted, namelen + 1);
+				alias0 = buf;
+			}
 		}
 
 		result_buf->h_name = alias0;
@@ -2443,8 +2457,18 @@ int gethostbyname2_r(const char *name,
 		int need_bytes = sizeof(addr_list[0]) * (a.add_count + 1 + 1)
 				/* for 1st addr (it's in a.rdata): */
 				+ sizeof(struct in6_addr);
-		/* how many bytes will 2nd and following addresses take? */
-		int ips_len = a.add_count * a.rdlength;
+		/* how many bytes will 2nd and following addresses take?
+		 * Counted in whole addresses, as they are laid out below,
+		 * so that buflen is what is really left afterwards. */
+		int ips_len = a.add_count * sizeof(struct in6_addr);
+
+		/* __dns_lookup takes only whole addresses; the layout
+		 * below depends on it, so it does not take that on trust */
+		if (a.rdlength != sizeof(struct in6_addr)) {
+			*h_errnop = NO_RECOVERY;
+			i = TRY_AGAIN;
+			goto free_and_ret;
+		}
 
 		buflen -= (need_bytes + ips_len);
 		if ((ssize_t)buflen < 0) {
@@ -2474,9 +2498,13 @@ int gethostbyname2_r(const char *name,
 		 * (it may contain search domains attached by __dns_lookup,
 		 * or CNAME of the host if it is different from the name
 		 * we used to find it) */
-		if (a.dotted && buflen > strlen(a.dotted)) {
-			strcpy(buf, a.dotted);
-			alias0 = buf;
+		if (a.dotted) {
+			size_t namelen = strlen(a.dotted);
+
+			if (namelen < buflen) {
+				memcpy(buf, a.dotted, namelen + 1);
+				alias0 = buf;
+			}
 		}
 
 		result_buf->h_name = alias0;
