@@ -89,6 +89,10 @@ libc_hidden_proto(waitpid)
 #elif defined __sparc__
 # define FORK() \
   INLINE_CLONE_SYSCALL (CLONE_PARENT_SETTID | SIGCHLD, 0, &pid, NULL, NULL)
+#elif defined __microblaze__
+/* CLONE_BACKWARDS3: a stack size comes before the parent TID pointer.  */
+# define FORK() \
+  INLINE_SYSCALL (clone, 4, CLONE_PARENT_SETTID | SIGCHLD, 0, 0, &pid)
 #else
 # define FORK() \
   INLINE_SYSCALL (clone, 3, CLONE_PARENT_SETTID | SIGCHLD, 0, &pid)
