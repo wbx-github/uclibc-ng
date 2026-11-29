@@ -142,9 +142,8 @@ int str2sig(const char *__restrict str, int *__restrict pnum)
 	if (number(str, &n))
 		return -1;
 	/* Take exactly the numbers sig2str can name: the ones in the table,
-	   and the realtime range.  Anything else is unassigned on this port
-	   -- hppa, say, starts its realtime signals at 37 and leaves 32..36
-	   with no name at all.  */
+	   and the realtime range.  Anything else is unassigned on this
+	   port.  */
 	for (i = 0; i < sizeof(sigtab) / sizeof(sigtab[0]); i++)
 		if (sigtab[i].num == n) {
 			*pnum = n;
