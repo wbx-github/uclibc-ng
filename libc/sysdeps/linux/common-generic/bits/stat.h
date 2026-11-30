@@ -60,6 +60,15 @@ struct stat
 # define st_atime st_atim.tv_sec		/* Backward compatibility.  */
 # define st_mtime st_mtim.tv_sec
 # define st_ctime st_ctim.tv_sec
+#elif __WORDSIZE == 64
+    /* Must match the kernel's 64-bit struct stat (and the timespec
+       layout above): 64-bit seconds and 64-bit nanoseconds.  */
+    long st_atime;				/* Time of last access. */
+    unsigned long st_atime_nsec;
+    long st_mtime;				/* Time of last modification. */
+    unsigned long st_mtime_nsec;
+    long st_ctime;				/* Time of last status change. */
+    unsigned long st_ctime_nsec;
 #else
     int st_atime;				/* Time of last access. */
     unsigned int st_atime_nsec;
@@ -98,6 +107,13 @@ struct stat64
     struct timespec st_atim; 			/* Time of last access.  */
     struct timespec st_mtim; 			/* Time of last modification.  */
     struct timespec st_ctim; 			/* Time of last status change.  */
+# elif __WORDSIZE == 64
+    long st_atime;				/* Time of last access. */
+    unsigned long st_atime_nsec;
+    long st_mtime;				/* Time of last modification. */
+    unsigned long st_mtime_nsec;
+    long st_ctime;				/* Time of last status change. */
+    unsigned long st_ctime_nsec;
 # else
     int st_atime;				/* Time of last access. */
     unsigned int st_atime_nsec;
