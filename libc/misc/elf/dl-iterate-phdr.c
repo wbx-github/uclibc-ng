@@ -37,6 +37,17 @@ static void iterate_phdr_reset (void)
 void (*const _dl_iterate_phdr_reset) (void) attribute_hidden
 	= iterate_phdr_reset;
 
+/* For dlclose, which takes the modules it unloads off the list and frees
+   them under this lock, so that no callback is shown one meanwhile.  */
+void attribute_hidden
+_dl_iterate_phdr_lock_hook (int lock)
+{
+	if (lock)
+		__UCLIBC_MUTEX_LOCK_CANCEL_UNSAFE(_dl_iterate_phdr_lock);
+	else
+		__UCLIBC_MUTEX_UNLOCK_CANCEL_UNSAFE(_dl_iterate_phdr_lock);
+}
+
 /* The kernel's vDSO is not a loaded module, so the list above does not
    cover it -- but the signal trampoline the kernel returns through lives
    there, and only the vDSO's own program headers describe its unwind

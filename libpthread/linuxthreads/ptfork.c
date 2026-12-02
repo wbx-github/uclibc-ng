@@ -27,6 +27,8 @@
 #include "pthread.h"
 #include "internals.h"
 #include <not-cancel.h>
+#include "internal/fork_hooks.h"
+#pragma weak _dl_iterate_phdr_reset
 
 extern int _errno;
 extern int _h_errno;
@@ -133,6 +135,9 @@ static pid_t __fork(void)
     __libc_lock_init_adaptive(pthread_atfork_lock);
     __pthread_reset_main_thread();
     __fresetlockfiles();
+    /* dlopen holds it while it loads.  */
+    if (&_dl_iterate_phdr_reset != NULL)
+      _dl_iterate_phdr_reset ();
     __pthread_once_fork_child();
     pthread_call_handlers(child);
   } else {

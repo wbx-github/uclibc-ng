@@ -46,6 +46,9 @@
 #include "internal/dl_malloc.h"
 #include "internal/fork_hooks.h"
 
+/* In dl-iterate-phdr.c.  */
+extern void _dl_iterate_phdr_lock_hook(int) attribute_hidden;
+
 #ifdef __UCLIBC_HAS_TLS__
 #include <tls.h>
 #endif
@@ -216,6 +219,13 @@ static void dl_hold_nodelete(struct dyn_elf *handle)
 		}
 	}
 }
+
+/* dlopen adds modules to the list that dl_iterate_phdr walks, and a
+   failed one takes them off again: under the lock of dl_iterate_phdr
+   too, taken before the TLS lock as in dlclose, since a callback may
+   need the TLS lock for a variable of its own.  */
+#define dl_load_lock()		do { _dl_iterate_phdr_lock_hook (1); dl_tls_lock (); } while (0)
+#define dl_load_unlock()	do { dl_tls_unlock (); _dl_iterate_phdr_lock_hook (0); } while (0)
 
 /* The cache is mapped and unmapped under the TLS lock, which fork
    takes, so that a child does not inherit _dl_cache_addr pointing to a
@@ -643,11 +653,11 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 	/* From here until the TLS generation is bumped, as loading a module
 	   already gives it a TLS module ID.  */
-	dl_tls_lock();
+	dl_load_lock();
 	tpnt = _dl_load_shared_library(flag & (RTLD_NOLOAD | RTLD_GLOBAL | RTLD_NODELETE),
 					&rpnt, tfrom, (char*)libname, 0);
 	if (tpnt == NULL) {
-		dl_tls_unlock();
+		dl_load_unlock();
 		dl_unmap_cache();
 		return NULL;
 	}
@@ -657,7 +667,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	   as for a null name.  */
 	if (tpnt == _dl_loaded_modules) {
 		tpnt->usage_count--;
-		dl_tls_unlock();
+		dl_load_unlock();
 		dl_unmap_cache();
 		return _dl_symbol_tables;
 	}
@@ -700,7 +710,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 				dyn_ptr->dyn = rpnt->dyn;
 			}
 			dl_hold_nodelete(dyn_chain);
-			dl_tls_unlock();
+			dl_load_unlock();
 			dl_unmap_cache();
 			return dyn_chain;
 		}
@@ -935,7 +945,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	for (i = 0; i < nlist; i++)
 		init_fini_list[i]->rtld_flags |= (flag & (RTLD_GLOBAL | RTLD_NODELETE));
 	dl_hold_nodelete(dyn_chain);
-	dl_tls_unlock();
+	dl_load_unlock();
 
 	/* Notify the debugger we have added some objects. */
 	if (_dl_debug_addr) {
@@ -1003,7 +1013,7 @@ oops:
 		}
 	}
 	do_dlclose(dyn_chain, 0);
-	dl_tls_unlock();
+	dl_load_unlock();
 	return NULL;
 }
 
@@ -1133,7 +1143,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 	ElfW(Addr) end = 0, start = (ElfW(Addr))(~0ULL);
 	unsigned int i, j;
 	struct r_scope_elem *ls;
-	bool *gone;
+	bool *gone, any_gone = false;
 
 #if defined(USE_TLS) && USE_TLS
 	bool any_tls = false;
@@ -1178,6 +1188,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 		gone[j] = --tpnt->usage_count == 0;
 		dl_tls_unlock();
 		if (gone[j]) {
+			any_gone = true;
 			bool fini = (tpnt->dynamic_info[DT_FINI]
 				     || tpnt->dynamic_info[DT_FINI_ARRAY])
 				    && need_fini
@@ -1208,9 +1219,14 @@ static int do_dlclose(void *vhandle, int need_fini)
 	}
 
 	/* The destructors have run; the modules leave the lists and the
-	   TLS bookkeeping.  */
+	   TLS bookkeeping.  dl_iterate_phdr reads the list and the modules
+	   without the TLS lock, under its own: taken first, as a callback
+	   may need the TLS lock for a variable of its own, and only if
+	   there is something to take out, as a callback may call into
+	   libdl.  */
+	if (any_gone)
+		_dl_iterate_phdr_lock_hook(1);
 	dl_tls_lock();
-
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
 		if (gone[j]) {
@@ -1334,6 +1350,8 @@ static int do_dlclose(void *vhandle, int need_fini)
 			_dl_free(tpnt);
 		}
 	}
+	if (any_gone)
+		_dl_iterate_phdr_lock_hook(0);
 
 	for (rpnt1 = handle->next; rpnt1; rpnt1 = rpnt1_tmp) {
 		rpnt1_tmp = rpnt1->next;
