@@ -309,7 +309,18 @@ char *_dl_find_hash(const char *name, struct r_scope_elem *scope, struct elf_res
 			if (!(tpnt->rtld_flags & RTLD_GLOBAL) && mytpnt) {
 				if (mytpnt == tpnt)
 					;
-				else {
+				else if (mytpnt->symbol_scope.r_nlist) {
+					/* Its local scope: the modules it needs,
+					   directly or through others, as glibc and
+					   musl look them up.  */
+					unsigned int k;
+
+					for (k = 0; k < mytpnt->symbol_scope.r_nlist; k++)
+						if (mytpnt->symbol_scope.r_list[k] == tpnt)
+							break;
+					if (k == mytpnt->symbol_scope.r_nlist)
+						continue;
+				} else {
 					struct init_fini_list *tmp;
 
 					for (tmp = mytpnt->rtld_local; tmp; tmp = tmp->next) {
