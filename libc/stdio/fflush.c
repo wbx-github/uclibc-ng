@@ -24,6 +24,8 @@
 #if defined(__UCLIBC_HAS_THREADS__) && defined(__STDIO_BUFFERS)
 void attribute_hidden _stdio_openlist_dec_use(void)
 {
+	FILE *dead = NULL;
+
 	__STDIO_THREADLOCK_OPENLIST_DEL;
 	if ((_stdio_openlist_use_count == 1) && (_stdio_openlist_del_count > 0)) {
 		FILE *p = NULL;
@@ -42,7 +44,8 @@ void attribute_hidden _stdio_openlist_dec_use(void)
 				} else {
 					p->__nextopen = n;
 				}
-				__STDIO_STREAM_FREE_FILE(stream);
+				stream->__nextopen = dead;
+				dead = stream;
 			} else {
 				p = stream;
 			}
@@ -52,6 +55,16 @@ void attribute_hidden _stdio_openlist_dec_use(void)
 	}
 	--_stdio_openlist_use_count;
 	__STDIO_THREADUNLOCK_OPENLIST_DEL;
+
+	/* free outside the list locks: fork takes them after the atfork
+	   handlers, and a malloc the program brings along locks its arenas
+	   in its handler.  */
+	while (dead) {
+		FILE *n = dead->__nextopen;
+
+		__STDIO_STREAM_FREE_FILE(dead);
+		dead = n;
+	}
 }
 #endif
 
