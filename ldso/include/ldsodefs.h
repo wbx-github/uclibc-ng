@@ -68,17 +68,45 @@ extern void *_dl_allocate_tls (void *mem) internal_function;
 extern void _dl_get_tls_static_info (size_t *sizep, size_t *alignp)
      internal_function;
 
-extern void _dl_allocate_static_tls (struct link_map *map)
-     internal_function attribute_hidden;
 extern int _dl_try_allocate_static_tls (struct link_map* map)
      internal_function attribute_hidden;
 
-/* Taken from glibc/elf/dl-reloc.c */
+#ifdef __UCLIBC_DLOPEN_STATIC_TLS__
+/* The room in the static TLS block for libraries dlopen loads later:
+   the configured size, or LD_STATIC_TLS_EXTRA, ENV here, if that is a
+   larger number of bytes.  A value beyond a quarter of the address
+   space is ignored, so that adding it to the block's size cannot wrap
+   around.  */
+static __inline__ size_t
+_dl_static_tls_surplus (const char *env)
+{
+	size_t size = __UCLIBC_DLOPEN_STATIC_TLS__, val = 0;
+
+	if (env == NULL || *env == '\0')
+		return size;
+	for (; *env >= '0' && *env <= '9'; env++) {
+		if (val > ((size_t) -1 / 4 - (*env - '0')) / 10)
+			return size;
+		val = val * 10 + (*env - '0');
+	}
+	return *env == '\0' && val > size ? val : size;
+}
+#endif
+
+extern unsigned long _dl_error_number;
+
+/* For a relocation that needs the module's TLS in the static block.  When
+   there is no room, the relocation fails: dlopen returns NULL and dlerror
+   says why, and a program that needs the module from the start does not
+   start.  Only for use in a relocation function, where 1 means failure.  */
 #define CHECK_STATIC_TLS(sym_map)											\
 	do {																	\
 		if (__builtin_expect ((sym_map)->l_tls_offset == NO_TLS_OFFSET		\
-		     || (sym_map)->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET, 0))	\
-			_dl_allocate_static_tls (sym_map);								\
+		     || (sym_map)->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET, 0)	\
+		    && _dl_try_allocate_static_tls (sym_map)) {						\
+			_dl_error_number = LD_ERROR_STATIC_TLS;						\
+			return 1;													\
+		}																	\
 	} while (0)
 #define TRY_STATIC_TLS(sym_map)												\
 	(__builtin_expect ((sym_map)->l_tls_offset != FORCED_DYNAMIC_TLS_OFFSET, 1)	\

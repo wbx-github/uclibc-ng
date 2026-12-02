@@ -226,11 +226,44 @@ struct r_debug *_dl_debug_addr = NULL;
 
 # if defined(USE_TLS) && USE_TLS
 /*
- * Surplus bytes preallocated in the static TLS area when a static
- * program links dlopen, see __libc_setup_tls (libc-tls.c).
+ * Room preallocated in the static TLS area when a static program links
+ * dlopen, see __libc_setup_tls (libc-tls.c).  It runs before setuid and
+ * setgid programs are told apart, so it asks the kernel itself.
  */
-extern const size_t _dl_tls_static_surplus attribute_hidden;
-const size_t _dl_tls_static_surplus = 2048;
+#include <stdlib.h>
+#include <unistd.h>
+/* Not getenv: that goes through strlen and strncmp, and this runs
+   before the thread pointer, where a stack protector would read its
+   canary from a TCB that is not there yet.  The file is built without
+   one, so everything it calls has to be built without one too.  */
+static const char *early_getenv (const char *name)
+{
+	size_t len = 0;
+	char **e;
+
+	while (name[len] != '\0')
+		len++;
+	for (e = __environ; e != NULL && *e != NULL; e++) {
+		size_t i;
+
+		for (i = 0; i < len && (*e)[i] == name[i]; i++)
+			;
+		if (i == len && (*e)[i] == '=')
+			return *e + len + 1;
+	}
+	return NULL;
+}
+
+static size_t static_tls_surplus (void)
+{
+	if (getuid() != geteuid() || getgid() != getegid())
+		return _dl_static_tls_surplus(NULL);
+	return _dl_static_tls_surplus(early_getenv("LD_STATIC_TLS_EXTRA"));
+}
+/* Data, not the function: libc-tls.c refers to it weakly, and a weak
+   call would cost every static program a PLT entry.  */
+extern size_t (*const _dl_tls_static_surplus) (void) attribute_hidden;
+size_t (*const _dl_tls_static_surplus) (void) = static_tls_surplus;
 # endif
 #include LDSO_ELFINTERP
 #include "../ldso/dl-hash.c"
@@ -275,7 +308,8 @@ static const char *const dl_error_names[] = {
 	"Unable to process RELA relocs",
 #endif
 	"Bad handle",
-	"Unable to resolve symbol"
+	"Unable to resolve symbol",
+	"Cannot allocate memory in static TLS block"
 };
 
 
@@ -1082,7 +1116,10 @@ static int do_dlclose(void *vhandle, int need_fini)
 
 					dtv_t *dtv = THREAD_DTV ();
 
-					if (!(dtv[tls_lmap->l_tls_modid].pointer.is_static) &&
+					/* This thread's DTV may not reach the module, as
+					   when dlopen failed before it was ever used.  */
+					if (tls_lmap->l_tls_modid <= dtv[-1].counter &&
+					    !(dtv[tls_lmap->l_tls_modid].pointer.is_static) &&
 					    dtv[tls_lmap->l_tls_modid].pointer.val != TLS_DTV_UNALLOCATED) {
 						/* Note that free is called for NULL is well.  We
 						deallocate even if it is this dtv entry we are
