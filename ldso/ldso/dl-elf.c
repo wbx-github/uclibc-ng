@@ -1034,8 +1034,10 @@ int _dl_fixup(struct dyn_elf *rpnt, struct r_scope_elem *scope, int now_flag)
 	}
 
 #if !defined(__FDPIC__) && !defined(__FRV_FDPIC__) && !defined(__DSBT__)
-	/* Process DT_RELR relative relocations */
-	DL_RELOCATE_RELR(tpnt);
+	/* Process DT_RELR relative relocations, once: dlopen comes here
+	   again for the modules it finds loaded already.  */
+	if (!(tpnt->init_flag & RELOCS_DONE))
+		DL_RELOCATE_RELR(tpnt);
 #endif
 
 	reloc_size = tpnt->dynamic_info[DT_RELOC_TABLE_SIZE];
@@ -1059,8 +1061,10 @@ int _dl_fixup(struct dyn_elf *rpnt, struct r_scope_elem *scope, int now_flag)
 		goof += _dl_parse_relocation_information(rpnt, scope,
 				reloc_addr,
 				reloc_size);
-		tpnt->init_flag |= RELOCS_DONE;
 	}
+	/* Also without relocations: _dl_try_allocate_static_tls can then
+	   set up the module's static TLS at once.  */
+	tpnt->init_flag |= RELOCS_DONE;
 	if (tpnt->dynamic_info[DT_BIND_NOW])
 		now_flag = RTLD_NOW;
 	if (tpnt->dynamic_info[DT_JMPREL] &&
