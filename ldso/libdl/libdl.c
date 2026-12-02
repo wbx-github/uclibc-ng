@@ -174,6 +174,24 @@ void (*const _dl_mutex_fork) (enum fork_hook_op) attribute_hidden
 # define dl_tls_unlock()	do { } while (0)
 #endif
 
+/* RTLD_NODELETE, from dlopen's flags or DF_1_NODELETE, keeps a module
+   loaded by one more reference.  It is taken once dlopen succeeds, so
+   that a failed dlopen still unloads the module.  */
+static void dl_hold_nodelete(struct dyn_elf *handle)
+{
+	unsigned int i;
+
+	for (i = 0; i < handle->init_fini.nlist; i++) {
+		struct elf_resolve *t = handle->init_fini.init_fini[i];
+
+		if ((t->rtld_flags & RTLD_NODELETE)
+		    && !(t->init_flag & DL_NODELETE_HELD)) {
+			t->usage_count++;
+			t->init_flag |= DL_NODELETE_HELD;
+		}
+	}
+}
+
 /* The cache is mapped and unmapped under the TLS lock, which fork
    takes, so that a child does not inherit _dl_cache_addr pointing to a
    mapping that is gone.  */
@@ -628,6 +646,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 				break;
 			}
 		}
+		dl_hold_nodelete(dyn_chain);
 		dl_tls_unlock();
 		return dyn_chain;
 	}
@@ -847,6 +866,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	}
 
 #endif
+	dl_hold_nodelete(dyn_chain);
 	dl_tls_unlock();
 
 	/* Notify the debugger we have added some objects. */
