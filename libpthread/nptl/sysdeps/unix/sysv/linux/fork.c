@@ -17,6 +17,7 @@
    <http://www.gnu.org/licenses/>.  */
 
 #include <assert.h>
+#include <stdbool.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -26,6 +27,11 @@
 #include <tls.h>
 #include "fork.h"
 #include <ldsodefs.h>
+#include "internal/fork_hooks.h"
+#pragma weak _dl_tls_lock_fork
+#pragma weak __malloc_fork
+#pragma weak _dl_mutex_fork
+#pragma weak _dl_iterate_phdr_reset
 #include <atomic.h>
 #include <errno.h>
 
@@ -55,6 +61,53 @@ fresetlockfiles (void)
 
   pthread_mutexattr_destroy(&attr);
 #endif
+}
+
+extern int __nptl_threads_created attribute_hidden __attribute__ ((weak));
+
+/* Take or release the locks of libc listed in fork_hooks.h that fork
+   holds across the fork, in the order the code nests them, or reset
+   them and those it does not take.  */
+static void
+fork_locks (enum fork_hook_op op)
+{
+  switch (op)
+    {
+    case FORK_HOOK_LOCK:
+      if (&_dl_tls_lock_fork != NULL)
+	_dl_tls_lock_fork (op);
+#ifdef __STDIO_BUFFERS
+      __UCLIBC_IO_MUTEX_LOCK_CANCEL_UNSAFE(_stdio_openlist_del_lock);
+#endif
+      __UCLIBC_IO_MUTEX_LOCK_CANCEL_UNSAFE(_stdio_openlist_add_lock);
+      if (&__malloc_fork != NULL)
+	__malloc_fork (op);
+      break;
+    case FORK_HOOK_UNLOCK:
+      if (&__malloc_fork != NULL)
+	__malloc_fork (op);
+      __UCLIBC_IO_MUTEX_UNLOCK_CANCEL_UNSAFE(_stdio_openlist_add_lock);
+#ifdef __STDIO_BUFFERS
+      __UCLIBC_IO_MUTEX_UNLOCK_CANCEL_UNSAFE(_stdio_openlist_del_lock);
+#endif
+      if (&_dl_tls_lock_fork != NULL)
+	_dl_tls_lock_fork (op);
+      break;
+    case FORK_HOOK_RESET:
+      if (&__malloc_fork != NULL)
+	__malloc_fork (op);
+      STDIO_INIT_MUTEX(_stdio_openlist_add_lock);
+#ifdef __STDIO_BUFFERS
+      STDIO_INIT_MUTEX(_stdio_openlist_del_lock);
+#endif
+      if (&_dl_tls_lock_fork != NULL)
+	_dl_tls_lock_fork (op);
+      if (&_dl_mutex_fork != NULL)
+	_dl_mutex_fork (op);
+      if (&_dl_iterate_phdr_reset != NULL)
+	_dl_iterate_phdr_reset ();
+      break;
+    }
 }
 
 pid_t
@@ -129,7 +182,16 @@ fork (void)
       break;
     }
 
-  __UCLIBC_IO_MUTEX_LOCK_CANCEL_UNSAFE(_stdio_openlist_add_lock);
+  /* Take the locks whose data the child must find consistent.  As
+     glibc does, only once there are threads: with none, nobody else
+     holds them, and a fork from a signal handler that interrupted
+     malloc would wait for itself.  */
+  bool multiple_threads
+    = (&__nptl_threads_created != NULL
+       && __atomic_load_n (&__nptl_threads_created, __ATOMIC_RELAXED));
+
+  if (multiple_threads)
+    fork_locks (FORK_HOOK_LOCK);
 
 #ifndef NDEBUG
   pid_t ppid = THREAD_GETMEM (THREAD_SELF, tid);
@@ -156,10 +218,10 @@ fork (void)
       /* Reset the file list.  These are recursive mutexes.  */
       fresetlockfiles ();
 
-      /* Reset locks in the I/O code.  */
-      STDIO_INIT_MUTEX(_stdio_openlist_add_lock);
-
-      /* XXX reset any locks in dynamic loader */
+      /* Reset the locks; the threads that held them are gone.  */
+      fork_locks (FORK_HOOK_RESET);
+      if (&__nptl_threads_created != NULL)
+	__nptl_threads_created = 0;
 
       /* Run the handlers registered for the child.  */
       while (allp != NULL)
@@ -194,7 +256,8 @@ fork (void)
       assert (THREAD_GETMEM (THREAD_SELF, tid) == ppid);
 
       /* We execute this even if the 'fork' call failed.  */
-      __UCLIBC_IO_MUTEX_UNLOCK_CANCEL_UNSAFE(_stdio_openlist_add_lock);
+      if (multiple_threads)
+	fork_locks (FORK_HOOK_UNLOCK);
 
       /* Run the handlers registered for the parent.  */
       while (allp != NULL)
@@ -229,6 +292,11 @@ _Fork (void)
 	*__fork_generation_pointer += 4;
       if (__fork_reclaim != NULL)
 	__fork_reclaim ();
+      /* _Fork takes no locks in the parent, as it has to be
+	 async-signal-safe; the child gets them reset all the same.  */
+      fork_locks (FORK_HOOK_RESET);
+      if (&__nptl_threads_created != NULL)
+	__nptl_threads_created = 0;
       __fork_lock = LLL_LOCK_INITIALIZER;
     }
 

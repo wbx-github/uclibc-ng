@@ -15,6 +15,7 @@
 #include <link.h>
 #include <ldso.h>
 #include <bits/uClibc_mutex.h>
+#include "internal/fork_hooks.h"
 
 /* we want this in libc but nowhere else */
 #ifdef __USE_GNU
@@ -27,6 +28,14 @@
    corrupt that state and spin.  */
 __UCLIBC_MUTEX_STATIC(_dl_iterate_phdr_lock,
 		      PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
+
+/* For the child of fork; data for the weak reference there.  */
+static void iterate_phdr_reset (void)
+{
+	__UCLIBC_MUTEX_INIT_VAR(_dl_iterate_phdr_lock);
+}
+void (*const _dl_iterate_phdr_reset) (void) attribute_hidden
+	= iterate_phdr_reset;
 
 /* The kernel's vDSO is not a loaded module, so the list above does not
    cover it -- but the signal trampoline the kernel returns through lives

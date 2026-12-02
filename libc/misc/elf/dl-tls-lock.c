@@ -14,6 +14,7 @@
 #if defined(USE_TLS) && USE_TLS
 #include <bits/uClibc_mutex.h>
 #include <ldsodefs.h>
+#include "internal/fork_hooks.h"
 
 __UCLIBC_MUTEX_STATIC(_dl_tls_mutex, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
 
@@ -26,4 +27,17 @@ _dl_tls_lock_hook (int lock)
 	else
 		__UCLIBC_MUTEX_UNLOCK_CANCEL_UNSAFE(_dl_tls_mutex);
 }
+
+/* For fork, see fork_hooks.h; data, not the function, for the weak
+   reference there.  */
+static void
+tls_lock_fork(enum fork_hook_op op)
+{
+	if (op == FORK_HOOK_RESET)
+		__UCLIBC_MUTEX_INIT_VAR(_dl_tls_mutex);
+	else
+		_dl_tls_lock_hook(op == FORK_HOOK_LOCK);
+}
+void (*const _dl_tls_lock_fork) (enum fork_hook_op) attribute_hidden
+	= tls_lock_fork;
 #endif

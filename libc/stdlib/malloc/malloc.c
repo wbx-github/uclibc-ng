@@ -50,6 +50,48 @@ __UCLIBC_MUTEX_INIT(__malloc_mmb_heap_lock,PTHREAD_RECURSIVE_MUTEX_INITIALIZER_N
 #endif
 #endif /* __UCLIBC_UCLINUX_BROKEN_MUNMAP__ */
 
+#ifdef HEAP_USE_LOCKING
+#include "internal/fork_hooks.h"
+/* For fork, see fork_hooks.h.  In the order malloc nests the locks:
+   the main heap, then the one for the mmb descriptors, then sbrk.  */
+static void malloc_fork(enum fork_hook_op op)
+{
+	switch (op) {
+	case FORK_HOOK_LOCK:
+		__heap_lock (&__malloc_heap_lock);
+# ifdef __UCLIBC_UCLINUX_BROKEN_MUNMAP__
+		__heap_lock (&__malloc_mmb_heap_lock);
+# endif
+# ifdef MALLOC_USE_SBRK
+		__malloc_lock_sbrk ();
+# endif
+		break;
+	case FORK_HOOK_UNLOCK:
+# ifdef MALLOC_USE_SBRK
+		__malloc_unlock_sbrk ();
+# endif
+# ifdef __UCLIBC_UCLINUX_BROKEN_MUNMAP__
+		__heap_unlock (&__malloc_mmb_heap_lock);
+# endif
+		__heap_unlock (&__malloc_heap_lock);
+		break;
+	case FORK_HOOK_RESET:
+		__malloc_heap_lock
+			= (pthread_mutex_t) PTHREAD_MUTEX_INITIALIZER;
+# ifdef __UCLIBC_UCLINUX_BROKEN_MUNMAP__
+		__malloc_mmb_heap_lock
+			= (pthread_mutex_t) PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+# endif
+# ifdef MALLOC_USE_SBRK
+		__malloc_sbrk_lock = (pthread_mutex_t) PTHREAD_MUTEX_INITIALIZER;
+# endif
+		break;
+	}
+}
+void (*const __malloc_fork) (enum fork_hook_op) attribute_hidden
+	= malloc_fork;
+#endif
+
 
 #ifdef HEAP_USE_LOCKING
 #define malloc_from_heap(size, heap, lck) __malloc_from_heap(size, heap, lck)

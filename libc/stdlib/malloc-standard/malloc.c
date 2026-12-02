@@ -15,10 +15,26 @@
 */
 
 #include "malloc.h"
+#include "internal/fork_hooks.h"
 
 
 __UCLIBC_MUTEX_INIT(__malloc_lock, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
 #pragma weak __libc_dl_free
+
+#ifdef __UCLIBC_HAS_THREADS_NATIVE__
+/* For fork, see fork_hooks.h.  */
+static void malloc_fork(enum fork_hook_op op)
+{
+	if (op == FORK_HOOK_LOCK)
+		__UCLIBC_MUTEX_LOCK_CANCEL_UNSAFE(__malloc_lock);
+	else if (op == FORK_HOOK_UNLOCK)
+		__UCLIBC_MUTEX_UNLOCK_CANCEL_UNSAFE(__malloc_lock);
+	else
+		__UCLIBC_MUTEX_INIT_VAR(__malloc_lock);
+}
+void (*const __malloc_fork) (enum fork_hook_op) attribute_hidden
+	= malloc_fork;
+#endif
 
 /*
    There is exactly one instance of this struct in this malloc.

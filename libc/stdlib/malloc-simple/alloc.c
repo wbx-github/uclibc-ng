@@ -127,6 +127,23 @@ libc_dl_alias(free)
 
 #include <bits/uClibc_mutex.h>
 __UCLIBC_MUTEX_INIT(__malloc_lock, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
+
+#include "internal/fork_hooks.h"
+#ifdef __UCLIBC_HAS_THREADS_NATIVE__
+/* For fork, see fork_hooks.h.  The lock guards only the memalign list.  */
+static void malloc_fork(enum fork_hook_op op)
+{
+	if (op == FORK_HOOK_LOCK)
+		__UCLIBC_MUTEX_LOCK_CANCEL_UNSAFE(__malloc_lock);
+	else if (op == FORK_HOOK_UNLOCK)
+		__UCLIBC_MUTEX_UNLOCK_CANCEL_UNSAFE(__malloc_lock);
+	else
+		__UCLIBC_MUTEX_INIT_VAR(__malloc_lock);
+}
+void (*const __malloc_fork) (enum fork_hook_op) attribute_hidden
+	= malloc_fork;
+#endif
+
 #define __MALLOC_LOCK		__UCLIBC_MUTEX_LOCK(__malloc_lock)
 #define __MALLOC_UNLOCK		__UCLIBC_MUTEX_UNLOCK(__malloc_lock)
 
@@ -143,6 +160,7 @@ static struct alignlist *_aligned_blocks;
 int __libc_free_aligned(void *ptr)
 {
 	struct alignlist *l;
+	int ret = 0;
 
 	if (ptr == NULL)
 		return 0;
@@ -155,11 +173,12 @@ int __libc_free_aligned(void *ptr)
 			ptr = l->exact;
 			ptr -= sizeof(size_t);
 			munmap(ptr, * (size_t *) ptr + sizeof(size_t));
-			return 1;
+			ret = 1;
+			break;
 		}
 	}
 	__MALLOC_UNLOCK;
-	return 0;
+	return ret;
 }
 void * memalign (size_t alignment, size_t size)
 {

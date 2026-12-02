@@ -116,6 +116,11 @@ extern void _dl_free (void *);
 static size_t stack_cache_maxsize = 16 * 1024 * 1024;
 static size_t stack_cache_actsize;
 
+/* Set for fork before a thread other than the main one is cloned, and
+   left set if that fails, as glibc's multiple_threads; the child of a
+   fork clears it.  */
+int __nptl_threads_created attribute_hidden;
+
 /* Mutex protecting this variable.  */
 static int stack_cache_lock = LLL_LOCK_INITIALIZER;
 
@@ -233,6 +238,20 @@ get_cached_stack (size_t *sizep, void **memp)
   /* Release the lock early.  */
   lll_unlock (stack_cache_lock, LLL_PRIVATE);
 
+  /* In the child of a fork the stacks of the other threads have no DTV,
+     see __reclaim_stacks; make and set up a new one.  */
+  bool new_dtv = GET_DTV (TLS_TPADJ (result)) == NULL;
+  if (new_dtv && _dl_allocate_tls (TLS_TPADJ (result)) == NULL)
+    {
+      /* Back into the cache.  */
+      lll_lock (stack_cache_lock, LLL_PRIVATE);
+      stack_list_del (&result->list);
+      stack_list_add (&result->list, &stack_cache);
+      stack_cache_actsize += result->stackblock_size;
+      lll_unlock (stack_cache_lock, LLL_PRIVATE);
+      return NULL;
+    }
+
   /* Report size and location of the stack to the caller.  */
   *sizep = result->stackblock_size;
   *memp = result->stackblock;
@@ -243,6 +262,9 @@ get_cached_stack (size_t *sizep, void **memp)
 
   /* No pending event.  */
   result->nextevent = NULL;
+
+  if (new_dtv)
+    return result;
 
   /* Clear the DTV.  */
   dtv_t *dtv = GET_DTV (TLS_TPADJ (result));
@@ -283,7 +305,8 @@ __free_stacks (size_t limit)
 	  stack_cache_actsize -= curr->stackblock_size;
 
 	  /* Free the memory associated with the ELF TLS.  */
-	  _dl_deallocate_tls (TLS_TPADJ (curr), false);
+	  if (GET_DTV (TLS_TPADJ (curr)) != NULL)
+	    _dl_deallocate_tls (TLS_TPADJ (curr), false);
 
 	  /* Remove this block.  This should never fail.  If it does
 	     something is really wrong.  */
@@ -358,6 +381,9 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
   assert (attr != NULL);
   assert (powerof2 (pagesize_m1 + 1));
   assert (TCB_ALIGNMENT >= STACK_ALIGN);
+
+  /* For fork, before the thread can exist; on either way to a stack.  */
+  __atomic_store_n (&__nptl_threads_created, 1, __ATOMIC_RELAXED);
 
   /* Get the stack size from the attribute if it is set.  Otherwise we
      use the default we determined at start time.  */
@@ -861,6 +887,11 @@ __reclaim_stacks (void)
 	{
 	  /* This marks the stack as free.  */
 	  curp->tid = 0;
+
+	  /* The thread may have been changing its DTV, which it does
+	     without a lock.  Leave the DTV and its blocks behind;
+	     get_cached_stack makes a new one.  */
+	  GET_DTV (TLS_TPADJ (curp)) = NULL;
 
 	  /* Account for the size of the stack.  */
 	  stack_cache_actsize += curp->stackblock_size;

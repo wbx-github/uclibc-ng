@@ -44,6 +44,7 @@
 #include <stdbool.h>
 #include <bits/uClibc_mutex.h>
 #include "internal/dl_malloc.h"
+#include "internal/fork_hooks.h"
 
 #ifdef __UCLIBC_HAS_TLS__
 #include <tls.h>
@@ -152,6 +153,17 @@ dl_nc_dprintf(int fd, const char *fmt, ...)
  * perhaps RCU for the global structures */
 __UCLIBC_MUTEX_STATIC(_dl_mutex, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
 
+#ifdef __UCLIBC_HAS_THREADS_NATIVE__
+/* For fork, see fork_hooks.h: only reset in the child.  */
+static void dl_mutex_fork(enum fork_hook_op op)
+{
+	if (op == FORK_HOOK_RESET)
+		__UCLIBC_MUTEX_INIT_VAR(_dl_mutex);
+}
+void (*const _dl_mutex_fork) (enum fork_hook_op) attribute_hidden
+	= dl_mutex_fork;
+#endif
+
 /* The TLS bookkeeping has a lock of its own, which, unlike _dl_mutex, is
    not held over constructors and destructors.  */
 #if defined(USE_TLS) && USE_TLS
@@ -161,6 +173,23 @@ __UCLIBC_MUTEX_STATIC(_dl_mutex, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
 # define dl_tls_lock()		do { } while (0)
 # define dl_tls_unlock()	do { } while (0)
 #endif
+
+/* The cache is mapped and unmapped under the TLS lock, which fork
+   takes, so that a child does not inherit _dl_cache_addr pointing to a
+   mapping that is gone.  */
+static void dl_map_cache(void)
+{
+	dl_tls_lock();
+	_dl_map_cache();
+	dl_tls_unlock();
+}
+
+static void dl_unmap_cache(void)
+{
+	dl_tls_lock();
+	_dl_unmap_cache();
+	dl_tls_unlock();
+}
 
 #ifdef SHARED
 # if defined(USE_TLS) && USE_TLS
@@ -531,7 +560,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 # endif
 #endif
 
-	_dl_map_cache();
+	dl_map_cache();
 
 	/*
 	 * Try and locate the module we were called from - we
@@ -574,7 +603,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 					&rpnt, tfrom, (char*)libname, 0);
 	if (tpnt == NULL) {
 		dl_tls_unlock();
-		_dl_unmap_cache();
+		dl_unmap_cache();
 		return NULL;
 	}
 	dyn_chain = (struct dyn_elf *) _dl_malloc(sizeof(struct dyn_elf));
@@ -857,14 +886,14 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 		}
 	}
 
-	_dl_unmap_cache();
+	dl_unmap_cache();
 	return (void *) dyn_chain;
 
 oops:
 	/* Something went wrong.  Clean up and return NULL.  Still under the
 	   TLS lock: a module ID may be taken but not yet in the slotinfo
 	   list, and do_dlclose (..., 0) runs no destructors.  */
-	_dl_unmap_cache();
+	dl_unmap_cache();
 	do_dlclose(dyn_chain, 0);
 	dl_tls_unlock();
 	return NULL;
@@ -1006,6 +1035,9 @@ static int do_dlclose(void *vhandle, int need_fini)
 	handle = (struct dyn_elf *) vhandle;
 	if (handle == _dl_symbol_tables)
 		return 0;
+	/* The lists and use counts change under the TLS lock, which fork
+	   takes; the destructors run outside it.  */
+	dl_tls_lock();
 	rpnt1 = NULL;
 	for (rpnt = _dl_handles; rpnt; rpnt = rpnt->next_handle) {
 		if (rpnt == handle)
@@ -1014,6 +1046,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 	}
 
 	if (!rpnt) {
+		dl_tls_unlock();
 		_dl_error_number = LD_BAD_HANDLE;
 		return 1;
 	}
@@ -1025,6 +1058,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 			handle->dyn->libname, handle->dyn->usage_count);
 	if (handle->dyn->usage_count != 1) {
 		handle->dyn->usage_count--;
+		dl_tls_unlock();
 		_dl_free(handle);
 		return 0;
 	}
@@ -1041,10 +1075,16 @@ static int do_dlclose(void *vhandle, int need_fini)
 	if(ls && ls->next)
 		ls_next = ls->next->next;
 
-	/* OK, this is a valid handle - now close out the file */
+	dl_tls_unlock();
+
+	/* OK, this is a valid handle - now close out the file.  Count down
+	   each module just before its destructors: one of them may dlclose
+	   a module that comes later in the list.  */
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
+		dl_tls_lock();
 		tpnt->usage_count--;
+		dl_tls_unlock();
 		if (tpnt->usage_count == 0) {
 			if ((tpnt->dynamic_info[DT_FINI]
 			     || tpnt->dynamic_info[DT_FINI_ARRAY])
@@ -1072,8 +1112,8 @@ static int do_dlclose(void *vhandle, int need_fini)
 		}
 	}
 
-	/* The destructors have run; from here until the TLS generation is
-	   bumped the modules leave the TLS bookkeeping.  */
+	/* The destructors have run; the modules leave the lists and the
+	   TLS bookkeeping.  */
 	dl_tls_lock();
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
@@ -1260,7 +1300,7 @@ static int do_dladdr(const void *__address, Dl_info * __info)
 	struct elf_resolve *pelf;
 	struct elf_resolve *rpnt;
 
-	_dl_map_cache();
+	dl_map_cache();
 
 	/*
 	 * Try and locate the module address is in
