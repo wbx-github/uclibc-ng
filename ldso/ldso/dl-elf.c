@@ -1072,7 +1072,8 @@ struct elf_resolve *_dl_load_elf_shared_library(unsigned int rflags,
 		 * Setup dsbt slot for this module in dsbt of all modules.
 		 */
 		for (t = _dl_loaded_modules; t; t = t->next)
-			t->dsbt_table[idx] = dsbt;
+			if (idx < t->dsbt_size)
+				t->dsbt_table[idx] = dsbt;
 		_dl_ldso_dsbt[idx] = dsbt;
 		_dl_memcpy(dsbt, _dl_ldso_dsbt,
 			   tpnt->dsbt_size * sizeof(tpnt->dsbt_table[0]));

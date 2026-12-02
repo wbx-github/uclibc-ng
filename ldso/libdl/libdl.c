@@ -1237,6 +1237,23 @@ static int do_dlclose(void *vhandle, int need_fini)
 					break;
 				}
 
+#ifdef __DSBT__
+			/* Give its slot of the DSBT back, in the table of ld.so
+			   and in those of the modules that stay: a module loaded
+			   later gets the slot, and none of them keeps a pointer
+			   into this one.  */
+			if (tpnt->dsbt_index != 0
+			    && _dl_ldso_dsbt[tpnt->dsbt_index] == tpnt->dsbt_table) {
+				struct elf_resolve *t;
+
+				_dl_ldso_dsbt[tpnt->dsbt_index] = NULL;
+				for (t = _dl_loaded_modules; t; t = t->next)
+					if (t != tpnt
+					    && tpnt->dsbt_index < t->dsbt_size)
+						t->dsbt_table[tpnt->dsbt_index] = NULL;
+			}
+#endif
+
 			_dl_if_debug_print("unmapping: %s\n", tpnt->libname);
 			end = 0;
 			start = (ElfW(Addr))(~0ULL);
