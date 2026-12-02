@@ -92,6 +92,20 @@ extern void _dl_free (void *);
 # define MINIMAL_REST_STACK	4096
 #endif
 
+/* What sits at the top of a thread's stack block besides the stack: the
+   static TLS block and the descriptor.  Where the descriptor lies below
+   the TLS block the stack ends one descriptor below that again
+   (stacktop = pd - 1).  Not 2 * TLS_PRE_TCB_SIZE: on riscv that macro
+   carries an aligned tcbhead_t as well.  */
+#if defined(TLS_DTV_AT_TP) && !defined(_STACK_GROWS_UP)
+# define STACK_TLS_SIZE \
+  (__static_tls_size + TLS_PRE_TCB_SIZE + sizeof (struct pthread))
+#elif defined(TLS_DTV_AT_TP)
+# define STACK_TLS_SIZE (__static_tls_size + TLS_PRE_TCB_SIZE)
+#else
+# define STACK_TLS_SIZE __static_tls_size
+#endif
+
 
 /* Newer kernels have the MAP_STACK flag to indicate a mapping is used for
    a stack.  Use it when possible.  */
@@ -500,6 +514,31 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
       if (size <= 16 * pagesize_m1)
 	size += pagesize_m1 + 1;
 #endif
+
+      /* The static TLS block and the thread descriptor at the top of
+	 the mapping come on top of the requested stack too, as musl does.
+	 Not without an MMU: the kernel rounds every mapping up to a power
+	 of two there, and anything on top of a power-of-two size would
+	 ask for twice the contiguous memory.  */
+#ifdef __ARCH_USE_MMU__
+      size_t tls_cost = STACK_TLS_SIZE + __static_tls_align_m1;
+# ifdef _STACK_GROWS_UP
+      /* The guard below the descriptor starts on a page boundary.  With
+	 the stack and the part above it whole pages, that is above the
+	 requested stack.  */
+      if (size + pagesize_m1 < size)
+	/* Arithmetic overflow.  */
+	return EINVAL;
+      size = (size + pagesize_m1) & ~pagesize_m1;
+      tls_cost = (tls_cost + pagesize_m1) & ~pagesize_m1;
+# endif
+#else
+      size_t tls_cost = 0;
+#endif
+      if (size + tls_cost + __static_tls_align_m1 < size)
+	/* Arithmetic overflow, the rounding below counted in.  */
+	return EINVAL;
+      size += tls_cost;
 
       /* Adjust the stack size for alignment -- up, not down.  The
 	 descriptor's address is rounded down to the static TLS

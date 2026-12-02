@@ -261,5 +261,11 @@ strong_alias (__pthread_initialize_minimal_internal,
 size_t
 __pthread_get_minstack (const pthread_attr_t *attr)
 {
-  return __static_tls_size + PTHREAD_STACK_MIN;
+#ifdef __ARCH_USE_MMU__
+  /* Static TLS, the descriptor and the guard come on top of the size.  */
+  return PTHREAD_STACK_MIN;
+#else
+  /* Without an MMU they come out of it; the guard is one page there.  */
+  return __getpagesize () + __static_tls_size + PTHREAD_STACK_MIN;
+#endif
 }

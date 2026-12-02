@@ -41,10 +41,9 @@ static inline int __aio_futex_wait (volatile int *addr, int val,
 		? INTERNAL_SYSCALL_ERRNO (r, __err) : 0;
 }
 
-/* The stack an io thread asks for.  NPTL carves the static TLS block and
-   the thread descriptor out of the size a caller gives, so PTHREAD_STACK_MIN
-   alone leaves a program with TLS less than the minimum; musl adds its TLS
-   in pthread_create instead.  __pthread_get_minstack returns the sum.  */
+/* The stack an io thread asks for: PTHREAD_STACK_MIN usable, whether NPTL
+   puts static TLS, the descriptor and the guard on top of the size given
+   (with an MMU) or takes them out of it (without one).  */
 extern size_t __pthread_get_minstack (const pthread_attr_t *attr);
 
 /* Bumped and woken whenever an operation completes; aio_suspend with
