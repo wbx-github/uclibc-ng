@@ -64,7 +64,7 @@
    output.  We don't do this unconditionally to allow compilation with
    older compilers.  */
 
-#ifdef HAVE___THREAD
+#ifdef __UCLIBC_HAS_TLS__
 #define inline_syscall_r0_asm
 #define inline_syscall_r0_out_constraint	"=v"
 #else
