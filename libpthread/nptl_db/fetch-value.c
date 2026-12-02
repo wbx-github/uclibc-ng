@@ -68,9 +68,11 @@ _td_locate_field (td_thragent_t *ta,
 	}
     }
 
-  if (idx != 0 && idx - (psaddr_t) 0 > DB_DESC_NELEM (desc))
+  if (idx != 0 && DB_DESC_NELEM (desc) != 0
+      && idx - (psaddr_t) 0 > DB_DESC_NELEM (desc))
     /* This is an internal indicator to callers with nonzero IDX
-       that the IDX value is too big.  */
+       that the IDX value is too big.  A flexible array has no
+       bound.  */
     return TD_NOAPLIC;
 
   elemsize = DB_DESC_SIZE (desc);
