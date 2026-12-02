@@ -60,7 +60,17 @@ pthread_getattr_np (
   if (__builtin_expect (thread->stackblock != NULL, 1))
     {
       iattr->stacksize = thread->stackblock_size;
+#ifdef _STACK_GROWS_UP
+      iattr->stackaddr = (char *) thread->stackblock;
+      /* The guard lies below the descriptor and static TLS at the top of
+	 the block; the stack ends where the guard starts.  */
+      if (thread->guardsize != 0)
+	iattr->stacksize = ((((uintptr_t) thread - thread->guardsize)
+			     & -(uintptr_t) __getpagesize ())
+			    - (uintptr_t) thread->stackblock);
+#else
       iattr->stackaddr = (char *) thread->stackblock + iattr->stacksize;
+#endif
     }
   else
     {
@@ -114,12 +124,32 @@ pthread_getattr_np (
 			 fixed contiguous allocation.  */
 		      iattr->stacksize = to - from;
 #endif
+#ifdef _STACK_GROWS_UP
+		      /* The stack grows up from the bottom of the mapping,
+			 which is the address the attribute holds there.  */
+		      iattr->stackaddr = (void *) from;
+
+		      /* The stack can grow up to the next mapping, or to the
+			 last page of the address space.  */
+		      uintptr_t limit = -(uintptr_t) __getpagesize ();
+		      uintptr_t next;
+		      if (getdelim (&line, &linelen, '\n', fp) > 0
+			  && sscanf (line, "%" SCNxPTR, &next) == 1)
+			limit = next;
+
+		      /* The limit might be too low, or too high.  */
+		      if ((size_t) iattr->stacksize < to - from)
+			iattr->stacksize = to - from;
+		      if ((size_t) iattr->stacksize > limit - from)
+			iattr->stacksize = limit - from;
+#else
 		      iattr->stackaddr = (void *) to;
 
 		      /* The limit might be too high.  */
 		      if ((size_t) iattr->stacksize
 			  > (size_t) iattr->stackaddr - last_to)
 			iattr->stacksize = (size_t) iattr->stackaddr - last_to;
+#endif
 
 		      /* We succeed and no need to look further.  */
 		      ret = 0;
