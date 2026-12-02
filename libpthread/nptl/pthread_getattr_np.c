@@ -59,7 +59,9 @@ pthread_getattr_np (
   /* The sizes are subject to alignment.  */
   if (__builtin_expect (thread->stackblock != NULL, 1))
     {
-      iattr->stacksize = thread->stackblock_size;
+      /* The stack size reported to the user does not include the
+	 guard.  */
+      iattr->stacksize = thread->stackblock_size - thread->guardsize;
 #ifdef _STACK_GROWS_UP
       iattr->stackaddr = (char *) thread->stackblock;
       /* The guard lies below the descriptor and static TLS at the top of
@@ -69,7 +71,8 @@ pthread_getattr_np (
 			     & -(uintptr_t) __getpagesize ())
 			    - (uintptr_t) thread->stackblock);
 #else
-      iattr->stackaddr = (char *) thread->stackblock + iattr->stacksize;
+      iattr->stackaddr = (char *) thread->stackblock
+			 + thread->stackblock_size;
 #endif
     }
   else
