@@ -18,6 +18,7 @@
 
 #include "malloc.h"
 #include "heap.h"
+#pragma weak __libc_dl_malloc
 
 
 /*
@@ -51,7 +52,7 @@ memalign (size_t alignment, size_t size)
      system memory.  We over-allocate enough to be sure that we'll get
      enough memory to hold a properly aligned block of size SIZE,
      _somewhere_ in the result.  */
-  mem = malloc (size + 2 * alignment);
+  mem = libc_own_malloc (size + 2 * alignment);
   if (! mem)
     /* Allocation failed, we can't do anything.  */
     return 0;
@@ -105,3 +106,4 @@ memalign (size_t alignment, size_t size)
 }
 weak_alias(memalign, aligned_alloc)
 libc_hidden_def(memalign)
+libc_dl_alias(memalign)

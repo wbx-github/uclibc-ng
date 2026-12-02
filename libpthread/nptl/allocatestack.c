@@ -31,6 +31,14 @@
 #include <link.h>
 #include <bits/kernel-features.h>
 
+/* The dynamic TLS blocks come from ld.so's allocator.  */
+#ifdef SHARED
+extern void _dl_free (void *);
+# define dtv_block_free	_dl_free
+#else
+# define dtv_block_free	free
+#endif
+
 
 #ifndef NEED_SEPARATE_REGISTER_STACK
 
@@ -241,7 +249,7 @@ get_cached_stack (size_t *sizep, void **memp)
   for (size_t cnt = 0; cnt < dtv[-1].counter; ++cnt)
     if (! dtv[1 + cnt].pointer.is_static
 	      && dtv[1 + cnt].pointer.val != TLS_DTV_UNALLOCATED)
-      free (dtv[1 + cnt].pointer.val);
+      dtv_block_free (dtv[1 + cnt].pointer.val);
   memset (dtv, '\0', (dtv[-1].counter + 1) * sizeof (dtv_t));
 
   /* Re-initialize the TLS.  */

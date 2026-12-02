@@ -34,6 +34,15 @@
 #include <lowlevellock.h>
 #include <bits/kernel-features.h>
 #include <stdio.h>
+#include "internal/dl_malloc.h"
+
+#ifdef SHARED
+/* ld.so's allocator hooks.  */
+extern void *(*_dl_malloc_function) (size_t);
+extern void *(*_dl_realloc_function) (void *, size_t);
+extern void (*_dl_free_function) (void *);
+extern void *(*_dl_memalign_function) (size_t, size_t);
+#endif
 
 /* Size and alignment of static TLS block.  */
 size_t __static_tls_size;
@@ -227,6 +236,14 @@ __pthread_initialize_minimal_internal (void)
   /* No thread exists yet and nothing holds the lock, so ld.so can switch
      from not locking at all to the real lock here.  */
   GL(dl_tls_lock_fn) = &_dl_tls_lock_hook;
+
+  /* From here ld.so allocates with libc's own malloc, not with one the
+     program brings along: fork takes the TLS lock after the atfork
+     handlers, and the handler of such a malloc locks its arenas.  */
+  _dl_malloc_function = __libc_dl_malloc;
+  _dl_realloc_function = __libc_dl_realloc;
+  _dl_free_function = __libc_dl_free;
+  _dl_memalign_function = __libc_dl_memalign;
 #endif
 
   /* Register the fork generation counter with the libc.  */

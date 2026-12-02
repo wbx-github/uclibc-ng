@@ -20,6 +20,8 @@
 #include <errno.h>
 #include <string.h>
 #include "malloc.h"
+#pragma weak __libc_dl_malloc
+#pragma weak __libc_dl_free
 
 
 /* ------------------------------ memalign ------------------------------ */
@@ -39,7 +41,7 @@ void* memalign(size_t alignment, size_t bytes)
 
     /* If need less alignment than we give anyway, just relay to malloc */
 
-    if (alignment <= MALLOC_ALIGNMENT) return malloc(bytes);
+    if (alignment <= MALLOC_ALIGNMENT) return libc_own_malloc(bytes);
 
     /* Otherwise, ensure that it is at least a minimum chunk size */
 
@@ -61,7 +63,7 @@ void* memalign(size_t alignment, size_t bytes)
 
     /* Call malloc with worst case padding to hit alignment. */
 
-    m  = (char*)(malloc(nb + alignment + MINSIZE));
+    m  = (char*)(libc_own_malloc(nb + alignment + MINSIZE));
 
     if (m == 0) {
 	retval = 0; /* propagate failure */
@@ -101,7 +103,7 @@ void* memalign(size_t alignment, size_t bytes)
 	set_head(newp, newsize | PREV_INUSE);
 	set_inuse_bit_at_offset(newp, newsize);
 	set_head_size(p, leadsize);
-	free(chunk2mem(p));
+	libc_own_free(chunk2mem(p));
 	p = newp;
 
 	assert (newsize >= nb &&
@@ -116,7 +118,7 @@ void* memalign(size_t alignment, size_t bytes)
 	    remainder = chunk_at_offset(p, nb);
 	    set_head(remainder, remainder_size | PREV_INUSE);
 	    set_head_size(p, nb);
-	    free(chunk2mem(remainder));
+	    libc_own_free(chunk2mem(remainder));
 	}
     }
 
@@ -129,5 +131,6 @@ void* memalign(size_t alignment, size_t bytes)
 }
 weak_alias(memalign, aligned_alloc)
 libc_hidden_def(memalign)
+libc_dl_alias(memalign)
 /* glibc compatibilty  */
 weak_alias(memalign, __libc_memalign)

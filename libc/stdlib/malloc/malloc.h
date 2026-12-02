@@ -128,6 +128,7 @@ extern int __malloc_mmb_debug;
 #define MALLOC_SIZE(addr)	(*(size_t *)MALLOC_BASE(addr))
 
 #include <bits/uClibc_mutex.h>
+#include "internal/dl_malloc.h"
 
 #ifdef __UCLIBC_HAS_THREADS__
 # define MALLOC_USE_LOCKING

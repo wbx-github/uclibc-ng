@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <bits/uClibc_mutex.h>
+#include "internal/dl_malloc.h"
 #include <bits/uClibc_page.h>
 
 

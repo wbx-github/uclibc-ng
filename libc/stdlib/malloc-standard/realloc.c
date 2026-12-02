@@ -15,6 +15,8 @@
 */
 
 #include "malloc.h"
+#pragma weak __libc_dl_malloc
+#pragma weak __libc_dl_free
 
 
 /* ------------------------------ realloc ------------------------------ */
@@ -48,9 +50,9 @@ void* realloc(void* oldmem, size_t bytes)
 
     /* Check for special cases.  */
     if (! oldmem)
-	return malloc(bytes);
+	return libc_own_malloc(bytes);
     if (! bytes) {
-	free (oldmem);
+	libc_own_free (oldmem);
 	return NULL;
     }
 
@@ -96,7 +98,7 @@ void* realloc(void* oldmem, size_t bytes)
 
 	    /* allocate, copy, free */
 	    else {
-		newmem = malloc(nb - MALLOC_ALIGN_MASK);
+		newmem = libc_own_malloc(nb - MALLOC_ALIGN_MASK);
 		if (newmem == 0) {
 		    retval = 0; /* propagate failure */
 		    goto DONE;
@@ -146,7 +148,7 @@ void* realloc(void* oldmem, size_t bytes)
 			}
 		    }
 
-		    free(oldmem);
+		    libc_own_free(oldmem);
 		    check_inuse_chunk(newp);
 		    retval = chunk2mem(newp);
 		    goto DONE;
@@ -170,7 +172,7 @@ void* realloc(void* oldmem, size_t bytes)
 	    set_head(remainder, remainder_size | PREV_INUSE);
 	    /* Mark remainder as inuse so free() won't complain */
 	    set_inuse_bit_at_offset(remainder, remainder_size);
-	    free(chunk2mem(remainder));
+	    libc_own_free(chunk2mem(remainder));
 	}
 
 	check_inuse_chunk(newp);
@@ -224,10 +226,10 @@ void* realloc(void* oldmem, size_t bytes)
 	    newmem = oldmem; /* do nothing */
 	else {
 	    /* Must alloc, copy, free. */
-	    newmem = malloc(nb - MALLOC_ALIGN_MASK);
+	    newmem = libc_own_malloc(nb - MALLOC_ALIGN_MASK);
 	    if (newmem != 0) {
 		memcpy(newmem, oldmem, oldsize - 2*(sizeof(size_t)));
-		free(oldmem);
+		libc_own_free(oldmem);
 	    }
 	}
 	retval = newmem;
@@ -240,3 +242,4 @@ void* realloc(void* oldmem, size_t bytes)
 
 /* glibc compatibilty  */
 weak_alias(realloc, __libc_realloc)
+libc_dl_alias(realloc)

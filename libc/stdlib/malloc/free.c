@@ -270,3 +270,4 @@ free (void *mem)
 {
   free_to_heap (mem, &__malloc_heap, &__malloc_heap_lock);
 }
+libc_dl_alias(free)

@@ -225,3 +225,4 @@ malloc (size_t size)
 
   return mem;
 }
+libc_dl_alias(malloc)

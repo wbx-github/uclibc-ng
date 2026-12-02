@@ -415,3 +415,4 @@ void free(void* mem)
 
 /* glibc compatibilty  */
 weak_alias(free, __libc_free)
+libc_dl_alias(free)

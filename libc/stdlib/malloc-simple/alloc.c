@@ -17,6 +17,7 @@
 #include <errno.h>
 #include <sys/mman.h>
 #include <malloc.h>
+#include "internal/dl_malloc.h"
 
 extern int weak_function __libc_free_aligned(void *ptr) attribute_hidden;
 
@@ -53,6 +54,7 @@ void *malloc(size_t size)
 	* (size_t *) result = size;
 	return(result + sizeof(size_t));
 }
+libc_dl_alias(malloc)
 #endif
 
 #ifdef L_calloc
@@ -80,25 +82,28 @@ void * calloc(size_t nmemb, size_t lsize)
 #endif
 
 #ifdef L_realloc
+#pragma weak __libc_dl_malloc
+#pragma weak __libc_dl_free
 void *realloc(void *ptr, size_t size)
 {
 	void *newptr = NULL;
 
 	if (!ptr)
-		return malloc(size);
+		return libc_own_malloc(size);
 	if (!size) {
-		free(ptr);
-		return malloc(0);
+		libc_own_free(ptr);
+		return libc_own_malloc(0);
 	}
 
-	newptr = malloc(size);
+	newptr = libc_own_malloc(size);
 	if (newptr) {
 		size_t old_size = *((size_t *) (ptr - sizeof(size_t)));
 		memcpy(newptr, ptr, (old_size < size ? old_size : size));
-		free(ptr);
+		libc_own_free(ptr);
 	}
 	return newptr;
 }
+libc_dl_alias(realloc)
 #endif
 
 #ifdef L_free
@@ -113,9 +118,12 @@ void free(void *ptr)
 	ptr -= sizeof(size_t);
 	munmap(ptr, * (size_t *) ptr + sizeof(size_t));
 }
+libc_dl_alias(free)
 #endif
 
 #ifdef L_memalign
+#pragma weak __libc_dl_malloc
+#pragma weak __libc_dl_free
 
 #include <bits/uClibc_mutex.h>
 __UCLIBC_MUTEX_INIT(__malloc_lock, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
@@ -168,7 +176,7 @@ void * memalign (size_t alignment, size_t size)
 		return NULL;
 	}
 
-	result = malloc (size + alignment - 1);
+	result = libc_own_malloc (size + alignment - 1);
 	if (result == NULL)
 		return NULL;
 
@@ -181,9 +189,9 @@ void * memalign (size_t alignment, size_t size)
 				/* This slot is free.  Use it.  */
 				break;
 		if (l == NULL) {
-			l = (struct alignlist *) malloc (sizeof (struct alignlist));
+			l = (struct alignlist *) libc_own_malloc (sizeof (struct alignlist));
 			if (l == NULL) {
-				free(result);
+				libc_own_free(result);
 				result = NULL;
 				goto DONE;
 			}
@@ -199,4 +207,5 @@ DONE:
 	return result;
 }
 libc_hidden_def(memalign)
+libc_dl_alias(memalign)
 #endif

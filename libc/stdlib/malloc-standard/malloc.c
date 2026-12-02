@@ -18,6 +18,7 @@
 
 
 __UCLIBC_MUTEX_INIT(__malloc_lock, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
+#pragma weak __libc_dl_free
 
 /*
    There is exactly one instance of this struct in this malloc.
@@ -379,7 +380,7 @@ static void* __malloc_alloc(size_t nb, mstate av)
     if (have_fastchunks(av)) {
 	assert(in_smallbin_range(nb));
 	__malloc_consolidate(av);
-	return malloc(nb - MALLOC_ALIGN_MASK);
+	return libc_own_malloc(nb - MALLOC_ALIGN_MASK);
     }
 
 
@@ -709,7 +710,7 @@ static void* __malloc_alloc(size_t nb, mstate av)
 		    if (old_size >= MINSIZE) {
 			size_t tt = av->trim_threshold;
 			av->trim_threshold = (size_t)(-1);
-			free(chunk2mem(old_top));
+			libc_own_free(chunk2mem(old_top));
 			av->trim_threshold = tt;
 		    }
 		}
@@ -1164,3 +1165,4 @@ DONE:
 
 /* glibc compatibilty  */
 weak_alias(malloc, __libc_malloc)
+libc_dl_alias(malloc)

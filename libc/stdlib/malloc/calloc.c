@@ -38,4 +38,3 @@ void * calloc(size_t nmemb, size_t lsize)
 	}
 	return result;
 }
-

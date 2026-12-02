@@ -43,6 +43,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <bits/uClibc_mutex.h>
+#include "internal/dl_malloc.h"
 
 #ifdef __UCLIBC_HAS_TLS__
 #include <tls.h>
@@ -179,6 +180,10 @@ extern struct r_debug *_dl_debug_addr;
 extern unsigned long _dl_error_number;
 extern void *(*_dl_malloc_function)(size_t);
 extern void (*_dl_free_function) (void *p);
+#ifdef SHARED
+extern void *(*_dl_realloc_function) (void *, size_t);
+extern void *(*_dl_memalign_function) (size_t, size_t);
+#endif
 extern void _dl_run_init_array(struct elf_resolve *);
 extern void _dl_run_fini_array(struct elf_resolve *);
 #ifdef __LDSO_CACHE_SUPPORT__
@@ -486,8 +491,22 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 	if (!_dl_init) {
 		_dl_init = true;
-		_dl_malloc_function = malloc;
-		_dl_free_function = free;
+		/* Unless set already: ld.so does at the end of its start,
+		   and NPTL hands it libc's own malloc.  A dlopen from a
+		   preinit function comes before both.  */
+		if (_dl_malloc_function == NULL) {
+#ifdef SHARED
+			_dl_malloc_function = __libc_dl_malloc;
+			_dl_free_function = __libc_dl_free;
+# if defined(USE_TLS) && USE_TLS
+			_dl_realloc_function = __libc_dl_realloc;
+			_dl_memalign_function = __libc_dl_memalign;
+# endif
+#else
+			_dl_malloc_function = malloc;
+			_dl_free_function = free;
+#endif
+		}
 	}
 	/* Cover the trivial case first */
 	if (!libname)
@@ -558,7 +577,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 		_dl_unmap_cache();
 		return NULL;
 	}
-	dyn_chain = (struct dyn_elf *) malloc(sizeof(struct dyn_elf));
+	dyn_chain = (struct dyn_elf *) _dl_malloc(sizeof(struct dyn_elf));
 	memset(dyn_chain, 0, sizeof(struct dyn_elf));
 	dyn_chain->dyn = tpnt;
 
@@ -606,7 +625,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 					goto oops;
 
 				/* This list is for dlsym() and relocation */
-				dyn_ptr->next = (struct dyn_elf *) malloc(sizeof(struct dyn_elf));
+				dyn_ptr->next = (struct dyn_elf *) _dl_malloc(sizeof(struct dyn_elf));
 				memset (dyn_ptr->next, 0, sizeof (struct dyn_elf));
 				dyn_ptr = dyn_ptr->next;
 				dyn_ptr->dyn = tpnt1;
@@ -633,7 +652,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 			}
 		}
 	}
-	init_fini_list = malloc(nlist * sizeof(struct elf_resolve *));
+	init_fini_list = _dl_malloc(nlist * sizeof(struct elf_resolve *));
 	dyn_chain->init_fini.init_fini = init_fini_list;
 	dyn_chain->init_fini.nlist = nlist;
 	i = 0;
@@ -641,7 +660,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 		init_fini_list[i++] = runp2->tpnt;
 		for (runp = runp2->tpnt->init_fini; runp; runp = runp->next) {
 			if (!(runp->tpnt->rtld_flags & RTLD_GLOBAL)) {
-				tmp = malloc(sizeof(struct init_fini_list));
+				tmp = _dl_malloc(sizeof(struct init_fini_list));
 				tmp->tpnt = runp->tpnt;
 				tmp->next = runp2->tpnt->rtld_local;
 				runp2->tpnt->rtld_local = tmp;
@@ -1006,7 +1025,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 			handle->dyn->libname, handle->dyn->usage_count);
 	if (handle->dyn->usage_count != 1) {
 		handle->dyn->usage_count--;
-		free(handle);
+		_dl_free(handle);
 		return 0;
 	}
 
@@ -1125,7 +1144,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 			/* Free elements in RTLD_LOCAL scope list */
 			for (runp = tpnt->rtld_local; runp; runp = tmp) {
 				tmp = runp->next;
-				free(runp);
+				_dl_free(runp);
 			}
 
 			/* Next, remove tpnt from the loaded_module list */
@@ -1157,7 +1176,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 						if (rpnt1->next->dyn == tpnt) {
 							_dl_if_debug_print("removing symbol_tables: %s\n", tpnt->libname);
 							rpnt1_tmp = rpnt1->next->next;
-							free(rpnt1->next);
+							_dl_free(rpnt1->next);
 							rpnt1->next = rpnt1_tmp;
 							if (rpnt1->next)
 								rpnt1->next->prev = rpnt1;
@@ -1166,23 +1185,23 @@ static int do_dlclose(void *vhandle, int need_fini)
 					}
 				}
 			}
-			free(tpnt->libname);
+			_dl_free(tpnt->libname);
 			if (handle->dyn != tpnt)
-				free(tpnt->symbol_scope.r_list);
-			free(tpnt);
+				_dl_free(tpnt->symbol_scope.r_list);
+			_dl_free(tpnt);
 		}
 	}
 	/* Unlink and release the handle's local scope from global one */
 	if(ls)
 		ls->next = ls_next;
-	free(handle_rlist);
+	_dl_free(handle_rlist);
 
 	for (rpnt1 = handle->next; rpnt1; rpnt1 = rpnt1_tmp) {
 		rpnt1_tmp = rpnt1->next;
-		free(rpnt1);
+		_dl_free(rpnt1);
 	}
-	free(handle->init_fini.init_fini);
-	free(handle);
+	_dl_free(handle->init_fini.init_fini);
+	_dl_free(handle);
 
 #if defined(USE_TLS) && USE_TLS
 	/* If we removed any object which uses TLS bump the generation counter.  */

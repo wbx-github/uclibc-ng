@@ -18,6 +18,8 @@
 
 #include "malloc.h"
 #include "heap.h"
+#pragma weak __libc_dl_malloc
+#pragma weak __libc_dl_free
 
 
 void *
@@ -27,12 +29,12 @@ realloc (void *mem, size_t new_size)
   char *base_mem;
 
   if (! mem)
-    return malloc (new_size);
+    return libc_own_malloc (new_size);
 
   /* Check for special cases.  */
   if (! new_size)
     {
-      free (mem);
+      libc_own_free (mem);
       return NULL;
     }
 
@@ -74,11 +76,11 @@ realloc (void *mem, size_t new_size)
 	/* Our attempts to extend MEM in place failed, just
 	   allocate-and-copy.  */
 	{
-	  void *new_mem = malloc (new_size - MALLOC_HEADER_SIZE);
+	  void *new_mem = libc_own_malloc (new_size - MALLOC_HEADER_SIZE);
 	  if (new_mem)
 	    {
 	      memcpy (new_mem, mem, size - MALLOC_HEADER_SIZE);
-	      free (mem);
+	      libc_own_free (mem);
 	    }
 	  mem = new_mem;
 	}
@@ -100,3 +102,4 @@ realloc (void *mem, size_t new_size)
 
   return mem;
 }
+libc_dl_alias(realloc)

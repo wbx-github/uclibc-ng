@@ -1430,25 +1430,27 @@ of this helper program; chances are you did not intend to run this program.\n\
 		_dl_run_init_array(tpnt);
 	}
 
-	/* Find the real malloc function and make ldso functions use that from now on */
-	_dl_malloc_function = (void* (*)(size_t)) (intptr_t) _dl_find_hash(__C_SYMBOL_PREFIX__ "malloc",
-			global_scope, NULL, rtype_class, NULL);
+	/* Find the real malloc function and make ldso functions use that
+	   from now on, unless libc already handed over its own (NPTL).  */
+	if (_dl_malloc_function == NULL) {
+		_dl_malloc_function = (void* (*)(size_t)) (intptr_t) _dl_find_hash(__C_SYMBOL_PREFIX__ "malloc",
+				global_scope, NULL, rtype_class, NULL);
+		_dl_free_function = (void (*)(void *)) (intptr_t)
+			_dl_find_hash(__C_SYMBOL_PREFIX__ "free", global_scope, NULL, rtype_class, NULL);
 
 #if defined(USE_TLS) && USE_TLS
-	/* Find the real functions and make ldso functions use them from now on */
-	_dl_calloc_function = (void* (*)(size_t, size_t)) (intptr_t)
-		_dl_find_hash(__C_SYMBOL_PREFIX__ "calloc", global_scope, NULL, rtype_class, NULL);
+		/* Find the real functions and make ldso functions use them from now on */
+		_dl_calloc_function = (void* (*)(size_t, size_t)) (intptr_t)
+			_dl_find_hash(__C_SYMBOL_PREFIX__ "calloc", global_scope, NULL, rtype_class, NULL);
 
-	_dl_realloc_function = (void* (*)(void *, size_t)) (intptr_t)
-		_dl_find_hash(__C_SYMBOL_PREFIX__ "realloc", global_scope, NULL, rtype_class, NULL);
+		_dl_realloc_function = (void* (*)(void *, size_t)) (intptr_t)
+			_dl_find_hash(__C_SYMBOL_PREFIX__ "realloc", global_scope, NULL, rtype_class, NULL);
 
-	_dl_free_function = (void (*)(void *)) (intptr_t)
-		_dl_find_hash(__C_SYMBOL_PREFIX__ "free", global_scope, NULL, rtype_class, NULL);
-
-	_dl_memalign_function = (void* (*)(size_t, size_t)) (intptr_t)
-		_dl_find_hash(__C_SYMBOL_PREFIX__ "memalign", global_scope, NULL, rtype_class, NULL);
+		_dl_memalign_function = (void* (*)(size_t, size_t)) (intptr_t)
+			_dl_find_hash(__C_SYMBOL_PREFIX__ "memalign", global_scope, NULL, rtype_class, NULL);
 
 #endif
+	}
 
 	/* Notify the debugger that all objects are now mapped in.  */
 	_dl_debug_addr->r_state = RT_CONSISTENT;
