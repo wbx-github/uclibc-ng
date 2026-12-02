@@ -415,22 +415,20 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
       stackaddr += size;
 #endif
 
-      /* If the user also specified the size of the stack make sure it
-	 is large enough.  */
-      if (attr->stacksize != 0
-	  && attr->stacksize < (__static_tls_size + MINIMAL_REST_STACK))
-	return EINVAL;
-
       /* Adjust stack size for alignment of the TLS block.  */
 #if defined(TLS_TCB_AT_TP)
       adj = ((uintptr_t) stackaddr - TLS_TCB_SIZE)
 	    & __static_tls_align_m1;
-      assert (size > adj + TLS_TCB_SIZE);
 #elif defined(TLS_DTV_AT_TP)
       adj = ((uintptr_t) stackaddr - __static_tls_size)
 	    & __static_tls_align_m1;
-      assert (size > adj);
 #endif
+
+      /* The descriptor and the static TLS block come out of a stack the
+	 user provides, and the alignment of the block with them; make
+	 sure enough is left.  */
+      if (size < adj + STACK_TLS_SIZE + MINIMAL_REST_STACK)
+	return EINVAL;
 
       /* The user provided some memory.  Let's hope it matches the
 	 size...  We do not allocate guard pages if the user provided
