@@ -86,7 +86,9 @@ extern const char *_dl_ldsopath;       /* Where the shared lib loader was found 
 #endif
 extern const char *_dl_progname;       /* The name of the executable being run */
 extern size_t _dl_pagesize;            /* Store the page size for use later */
-#ifdef __LDSO_PRELINK_SUPPORT__
+/* Only ld.so has them; a static program's libdl, which includes the
+   loader's relocation code, has no prelink trace.  */
+#if defined __LDSO_PRELINK_SUPPORT__ && defined SHARED
 extern char *_dl_trace_prelink;        /* Library for prelinking trace */
 extern struct elf_resolve *_dl_trace_prelink_map;	/* Library map for prelinking trace */
 #else
