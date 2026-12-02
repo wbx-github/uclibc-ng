@@ -212,7 +212,6 @@ _dl_nothread_init_static_tls (struct link_map *map)
 }
 #endif
 
-#ifdef SHARED
 /* Taken from glibc/sysdeps/generic/dl-tls.c */
 static void
 oom (void)
@@ -220,7 +219,49 @@ oom (void)
 	_dl_dprintf(2, "cannot allocate thread-local memory: ABORT\n");
 	_dl_exit(127);
 }
+
+/* Make DTV, which holds dtv[-1].counter slots, big enough for every
+   module ID handed out so far, and return the new one.  The caller
+   installs it.  */
+static dtv_t *
+resize_dtv (dtv_t *dtv)
+{
+  dtv_t *newp;
+  size_t newsize = _dl_tls_max_dtv_idx + DTV_SURPLUS;
+  size_t oldsize = dtv[-1].counter;
+
+#ifdef SHARED
+  if (dtv == _dl_initial_dtv)
+#else
+  if (dtv - 1 == static_dtv)
 #endif
+    {
+      /* This is the initial dtv that was allocated
+	 during rtld startup using the dl-minimal.c
+	 malloc instead of the real malloc.  We can't
+	 free it, we have to abandon the old storage.  */
+
+      newp = _dl_malloc ((2 + newsize) * sizeof (dtv_t));
+      if (newp == NULL)
+	oom ();
+      _dl_memcpy (newp, &dtv[-1], (2 + oldsize) * sizeof (dtv_t));
+    }
+  else
+    {
+      newp = _dl_realloc (&dtv[-1], (2 + newsize) * sizeof (dtv_t));
+      if (newp == NULL)
+	oom ();
+    }
+
+  newp[0].counter = newsize;
+
+  /* Clear the newly allocated part.  */
+  _dl_memset (newp + 2 + oldsize, '\0',
+	      (newsize - oldsize) * sizeof (dtv_t));
+
+  /* Point dtv to the generation counter.  */
+  return &newp[1];
+}
 
 size_t
 internal_function
@@ -537,6 +578,20 @@ _dl_allocate_tls_init (void *result)
   struct dtv_slotinfo_list *listp;
   size_t total = 0;
   size_t maxgen = 0;
+  void (*lock) (int) = _dl_tls_lock_get ();
+
+  /* Under the TLS lock: dlopen must not hand out a module ID, add to the
+     slotinfo list or place a module in the static block meanwhile.  */
+  if (lock)
+    lock (1);
+
+  /* A DTV from the stack cache, or one allocated before the lock was
+     taken, can be shorter than the module IDs in use now.  */
+  if (dtv[-1].counter < _dl_tls_max_dtv_idx)
+    {
+      dtv = resize_dtv (dtv);
+      INSTALL_DTV (result, &dtv[-1]);
+    }
 
   /* We have to prepare the dtv for all currently loaded modules using
      TLS.  For those which are dynamically loaded we add the values
@@ -604,6 +659,9 @@ _dl_allocate_tls_init (void *result)
 
   /* The DTV version is up-to-date now.  */
   dtv[0].counter = maxgen;
+
+  if (lock)
+    lock (0);
 
   return result;
 }
@@ -760,42 +818,9 @@ _dl_update_slotinfo (unsigned long int req_modid)
 	      _dl_assert (total + cnt == modid);
 	      if (dtv[-1].counter < modid)
 		{
-		  /* Reallocate the dtv.  */
-		  dtv_t *newp;
-		  size_t newsize = _dl_tls_max_dtv_idx + DTV_SURPLUS;
-		  size_t oldsize = dtv[-1].counter;
-
-		  _dl_assert (map->l_tls_modid <= newsize);
-
-		  if (dtv == _dl_initial_dtv)
-		    {
-		      /* This is the initial dtv that was allocated
-			 during rtld startup using the dl-minimal.c
-			 malloc instead of the real malloc.  We can't
-			 free it, we have to abandon the old storage.  */
-
-		      newp = _dl_malloc ((2 + newsize) * sizeof (dtv_t));
-		      if (newp == NULL)
-			oom ();
-		      _dl_memcpy (newp, &dtv[-1],
-				  (2 + oldsize) * sizeof (dtv_t));
-		    }
-		  else
-		    {
-		      newp = _dl_realloc (&dtv[-1],
-				      (2 + newsize) * sizeof (dtv_t));
-		      if (newp == NULL)
-			oom ();
-		    }
-
-		  newp[0].counter = newsize;
-
-		  /* Clear the newly allocated part.  */
-		  _dl_memset (newp + 2 + oldsize, '\0',
-			  (newsize - oldsize) * sizeof (dtv_t));
-
-		  /* Point dtv to the generation counter.  */
-		  dtv = &newp[1];
+		  _dl_assert (map->l_tls_modid
+			      <= _dl_tls_max_dtv_idx + DTV_SURPLUS);
+		  dtv = resize_dtv (dtv);
 
 		  /* Install this new dtv in the thread data
 		     structures.  */

@@ -26,6 +26,7 @@
 #include <sys/param.h>
 #include <dl-tls.h>
 #include <tls.h>
+#include <ldsodefs.h>
 #include <lowlevellock.h>
 #include <link.h>
 #include <bits/kernel-features.h>
@@ -420,11 +421,16 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
       THREAD_SYSINFO(pd) = THREAD_SELF_SYSINFO;
 #endif
 
-      /* Allocate the DTV for this thread.  */
+      /* Allocate the DTV for this thread.  Hold the TLS lock until the
+	 thread is on the list, so that a dlopen that places a module in
+	 static TLS meanwhile does not miss it: neither here, which ran
+	 too early, nor in __pthread_init_static_tls.  */
+      _dl_tls_lock_hook (1);
       if (_dl_allocate_tls (TLS_TPADJ (pd)) == NULL)
 	{
 	  /* Something went wrong.  */
 	  assert (errno == ENOMEM);
+	  _dl_tls_lock_hook (0);
 	  return EAGAIN;
 	}
 
@@ -436,6 +442,7 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
       list_add (&pd->list, &__stack_user);
 
       lll_unlock (stack_cache_lock, LLL_PRIVATE);
+      _dl_tls_lock_hook (0);
     }
   else
     {
@@ -563,11 +570,14 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
 	  THREAD_SYSINFO(pd) = THREAD_SELF_SYSINFO;
 #endif
 
-	  /* Allocate the DTV for this thread.  */
+	  /* Allocate the DTV for this thread, under the TLS lock until
+	     the thread is on the list, as above.  */
+	  _dl_tls_lock_hook (1);
 	  if (_dl_allocate_tls (TLS_TPADJ (pd)) == NULL)
 	    {
 	      /* Something went wrong.  */
 	      assert (errno == ENOMEM);
+	      _dl_tls_lock_hook (0);
 
 	      /* Free the stack memory we just allocated.  */
 	      (void) munmap (mem, size);
@@ -583,6 +593,7 @@ allocate_stack (const struct pthread_attr *attr, struct pthread **pdp,
 	  stack_list_add (&pd->list, &stack_used);
 
 	  lll_unlock (stack_cache_lock, LLL_PRIVATE);
+	  _dl_tls_lock_hook (0);
 
 
 	  /* Note that all of the stack and the thread descriptor is
