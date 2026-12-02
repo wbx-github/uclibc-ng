@@ -424,9 +424,11 @@ remove_slotinfo(size_t idx, struct dtv_slotinfo_list *listp, size_t disp,
 			/*
 			 * The index is not actually valid in the slotinfo list,
 			 * because this object was closed before it was fully set
-			 * up due to some error.
+			 * up due to some error.  Search from the end of this
+			 * element, not from beyond it.
 			 */
 			_dl_assert(!should_be_there);
+			idx = disp + listp->len;
 		} else {
 			if (remove_slotinfo(idx, listp->next, disp + listp->len,
 					should_be_there))
@@ -799,7 +801,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 		/* Only if this object is loaded now and therefore is not yet
 		   initialized, and it defines thread local data.  */
-		if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
+		if (!(tmp_tpnt->init_flag & DL_TLS_SLOTINFO)
 		    && __builtin_expect (tmp_tpnt->l_tls_blocksize > 0, 0))
 			any_tls = true;
 	}
@@ -813,9 +815,14 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 		for (i=0; i < nlist; i++) {
 			struct elf_resolve *tmp_tpnt = init_fini_list[i];
 
-			if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
-			    && tmp_tpnt->l_tls_blocksize > 0)
+			/* Not by INIT_FUNCS_CALLED: a dlopen from a
+			   constructor finds modules of its caller whose
+			   constructors have yet to run.  */
+			if (!(tmp_tpnt->init_flag & DL_TLS_SLOTINFO)
+			    && tmp_tpnt->l_tls_blocksize > 0) {
 				_dl_add_to_slotinfo ((struct link_map*)tmp_tpnt);
+				tmp_tpnt->init_flag |= DL_TLS_SLOTINFO;
+			}
 		}
 
 		/* Publishes the slotinfo entries to __tls_get_addr.  */
@@ -827,9 +834,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 			/* Static TLS that could not be initialized at relocation
 			   time.  */
-			if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
-			    && tmp_tpnt->l_tls_blocksize > 0
-			    && tmp_tpnt->l_need_tls_init) {
+			if (tmp_tpnt->l_need_tls_init) {
 				tmp_tpnt->l_need_tls_init = 0;
 # ifdef SHARED
 				_dl_update_slotinfo (tmp_tpnt->l_tls_modid,
@@ -894,6 +899,21 @@ oops:
 	   TLS lock: a module ID may be taken but not yet in the slotinfo
 	   list, and do_dlclose (..., 0) runs no destructors.  */
 	dl_unmap_cache();
+	if (dyn_chain->init_fini.nlist == 0) {
+		/* A dependency was missing: unload what was loaded so far,
+		   each module once, as dep_list holds it.  */
+		nlist = 0;
+		for (runp = dep_list; runp; runp = runp->next)
+			nlist++;
+		init_fini_list = _dl_malloc(nlist * sizeof(struct elf_resolve *));
+		if (init_fini_list) {
+			i = 0;
+			for (runp = dep_list; runp; runp = runp->next)
+				init_fini_list[i++] = runp->tpnt;
+			dyn_chain->init_fini.init_fini = init_fini_list;
+			dyn_chain->init_fini.nlist = nlist;
+		}
+	}
 	do_dlclose(dyn_chain, 0);
 	dl_tls_unlock();
 	return NULL;
@@ -1141,7 +1161,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 				if (_dl_tls_dtv_slotinfo_list != NULL
 						&& ! remove_slotinfo (tls_lmap->l_tls_modid,
 						_dl_tls_dtv_slotinfo_list, 0,
-						(tpnt->init_flag & INIT_FUNCS_CALLED)))
+						(tpnt->init_flag & DL_TLS_SLOTINFO)))
 					/* All dynamically loaded modules with TLS are unloaded. */
 					__atomic_store_n (&_dl_tls_max_dtv_idx,
 							  _dl_tls_static_nelem,

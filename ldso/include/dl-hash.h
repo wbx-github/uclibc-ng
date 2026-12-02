@@ -154,6 +154,7 @@ struct elf_resolve {
 #define FINI_FUNCS_CALLED   0x000008
 #define DL_OPENED2	    0x000010
 #define DL_RESERVED	    0x000020
+#define DL_TLS_SLOTINFO	    0x000040	/* in the TLS slotinfo list */
 
 extern struct dyn_elf     * _dl_symbol_tables;
 extern struct elf_resolve * _dl_loaded_modules;

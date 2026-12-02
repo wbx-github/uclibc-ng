@@ -636,7 +636,7 @@ _dl_allocate_tls_init (void *result)
 	      continue;
 	    }
 
-	  _dl_assert (map->l_tls_modid == cnt);
+	  _dl_assert (map->l_tls_modid == total + cnt);
 	  _dl_assert (map->l_tls_blocksize >= map->l_tls_initimage_size);
 # ifdef TLS_TCB_AT_TP
 	  _dl_assert ((size_t) map->l_tls_offset >= map->l_tls_blocksize);
@@ -657,11 +657,14 @@ _dl_allocate_tls_init (void *result)
 	}
 
       total += cnt;
-      if (total >= _dl_tls_max_dtv_idx)
+      if (total > _dl_tls_max_dtv_idx)
 	break;
 
+      /* A failed dlopen may leave module IDs behind that never got a
+	 slot.  */
       listp = listp->next;
-      _dl_assert (listp != NULL);
+      if (listp == NULL)
+	break;
     }
 
   /* The DTV version is up-to-date now.  */
@@ -989,6 +992,9 @@ _dl_tls_get_addr_soft (struct link_map *map)
 	{
 	  idx -= listp->len;
 	  listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
+	  /* Not entered yet: dlopen is still loading it.  */
+	  if (listp == NULL)
+	    return NULL;
 	}
       if (dtv[0].counter < __atomic_load_n (&listp->slotinfo[idx].gen,
 					    __ATOMIC_RELAXED))
@@ -1015,10 +1021,11 @@ _dl_add_to_slotinfo (struct link_map  *l)
 
   _dl_debug_early("Adding to slotinfo for %s\n", l->l_name);
 
-  /* Find the place in the dtv slotinfo list.  */
+  /* Find the place in the dtv slotinfo list.  dlopen adds its modules
+     in dependency order, not in the order of their IDs, so the list
+     may have to grow by more than one element.  */
   listp = _dl_tls_dtv_slotinfo_list;
-  prevp = NULL;		/* Needed to shut up gcc.  */
-  do
+  for (;;)
     {
       /* Does it fit in the array of this list element?  */
       if (idx < listp->len)
@@ -1026,15 +1033,8 @@ _dl_add_to_slotinfo (struct link_map  *l)
       idx -= listp->len;
       prevp = listp;
       listp = listp->next;
-    }
-  while (listp != NULL);
-
-  if (listp == NULL)
-    {
-      /* When we come here it means we have to add a new element
-	 to the slotinfo list.  And the new module must be in
-	 the first slot.  */
-      _dl_assert (idx == 0);
+      if (listp != NULL)
+	continue;
 
       listp = (struct dtv_slotinfo_list *)
 	_dl_malloc (sizeof (struct dtv_slotinfo_list)
@@ -1132,6 +1132,7 @@ init_tls (void)
 
 			/* Skeep slot[0]: it will be never used */
 			slotinfo[++i].map = l;
+			((struct elf_resolve *) l)->init_flag |= DL_TLS_SLOTINFO;
 		}
 	_dl_assert (i == _dl_tls_max_dtv_idx);
 
