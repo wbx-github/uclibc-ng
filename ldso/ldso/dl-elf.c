@@ -197,11 +197,29 @@ search_for_named_library(const char *name, unsigned int rflags, const char *path
 	return NULL;
 }
 
+/* The program, also when ld.so was run with it as an argument, which
+   maps it like a library.  */
+static __always_inline int dl_is_program(struct elf_resolve *tpnt)
+{
+#ifdef SHARED
+	if (tpnt == _dl_loaded_modules)
+		return 1;
+#endif
+	return tpnt->libtype == elf_executable;
+}
+
+/* _dl_fini sets FINI_FUNCS_CALLED too, on a module that stays: only
+   one with no references left is being unloaded by dlclose.  */
+static __always_inline int dl_unloading(struct elf_resolve *tpnt)
+{
+	return (tpnt->init_flag & FINI_FUNCS_CALLED) && tpnt->usage_count == 0;
+}
+
 /* Used to return error codes back to dlopen et. al.  */
 unsigned long _dl_error_number;
 unsigned long _dl_internal_error_number;
 
-struct elf_resolve *_dl_load_shared_library(unsigned int rflags, struct dyn_elf **rpnt,
+static struct elf_resolve *load_shared_library(unsigned int rflags, struct dyn_elf **rpnt,
 	struct elf_resolve *tpnt, char *full_libname, int attribute_unused trace_loaded_objects)
 {
 	char *pnt;
@@ -223,6 +241,39 @@ struct elf_resolve *_dl_load_shared_library(unsigned int rflags, struct dyn_elf 
 		libname = pnt + 1;
 	}
 
+	/* A name without a path is looked up among the loaded modules first,
+	   as glibc and musl do: by its DT_SONAME, and by the file name of a
+	   module that was itself found by such a name.  Never the program.
+	   Only then the file system, where device and inode tell a module
+	   loaded under another name; the file may also be gone or renamed
+	   since.  */
+	if (!pnt) {
+		for (tpnt1 = _dl_loaded_modules; tpnt1; tpnt1 = tpnt1->next) {
+			const char *base = _dl_strrchr(tpnt1->libname, '/');
+			const char *soname = NULL;
+
+			if (dl_is_program(tpnt1))
+				continue;
+			base = base ? base + 1 : tpnt1->libname;
+			if (tpnt1->dynamic_info[DT_SONAME])
+				soname = (const char *) (tpnt1->dynamic_info[DT_STRTAB]
+					+ tpnt1->dynamic_info[DT_SONAME]);
+			if (((tpnt1->init_flag & DL_BY_NAME) == 0
+			     || _dl_strcmp(base, libname) != 0)
+			    && (soname == NULL || _dl_strcmp(soname, libname) != 0))
+				continue;
+			/* dlclose is unloading it: a destructor dlopens a
+			   module of its own list.  */
+			if (dl_unloading(tpnt1)) {
+				_dl_internal_error_number = LD_ERROR_UNLOADING;
+				goto goof;
+			}
+			tpnt1->usage_count++;
+			tpnt1->init_flag |= DL_OPENED2;
+			return tpnt1;
+		}
+	}
+
 	_dl_if_debug_dprint("\tfind library='%s'; searching\n", libname);
 	/* If the filename has any '/', try it straight and leave it at that.
 	   For IBCS2 compatibility under linux, we substitute the string
@@ -234,6 +285,8 @@ struct elf_resolve *_dl_load_shared_library(unsigned int rflags, struct dyn_elf 
 		if (tpnt1) {
 			return tpnt1;
 		}
+		if (_dl_internal_error_number == LD_ERROR_UNLOADING)
+			goto goof;
 	}
 
 	/*
@@ -393,6 +446,23 @@ goof:
 	return NULL;
 }
 
+struct elf_resolve *_dl_load_shared_library(unsigned int rflags, struct dyn_elf **rpnt,
+	struct elf_resolve *tpnt, char *full_libname, int trace_loaded_objects)
+{
+	struct elf_resolve *tpnt1;
+
+	tpnt1 = load_shared_library(rflags, rpnt, tpnt, full_libname,
+				    trace_loaded_objects);
+	if (tpnt1 && !_dl_strrchr(full_libname, '/')) {
+		const char *base = _dl_strrchr(tpnt1->libname, '/');
+
+		base = base ? base + 1 : tpnt1->libname;
+		if (_dl_strcmp(base, full_libname) == 0)
+			tpnt1->init_flag |= DL_BY_NAME;
+	}
+	return tpnt1;
+}
+
 /* Define the _dl_library_offset for the architectures that need it */
 DL_DEF_LIB_OFFSET;
 
@@ -544,6 +614,10 @@ struct elf_resolve *_dl_load_elf_shared_library(unsigned int rflags,
 	DL_INIT_LOADADDR_EXTRA_DECLS
 
 	libaddr = 0;
+	/* An earlier place of this search found the module being unloaded:
+	   no other copy of it, and the error stays.  */
+	if (_dl_internal_error_number == LD_ERROR_UNLOADING)
+		return NULL;
 	infile = _dl_open(libname, O_RDONLY, 0);
 	if (infile < 0) {
 		_dl_internal_error_number = LD_ERROR_NOFILE;
@@ -567,6 +641,13 @@ struct elf_resolve *_dl_load_elf_shared_library(unsigned int rflags,
 	/* Check if file is already loaded */
 	for (tpnt = _dl_loaded_modules; tpnt; tpnt = tpnt->next) {
 		if (tpnt->st_dev == st.st_dev && tpnt->st_ino == st.st_ino) {
+			/* dlclose is unloading it: a destructor dlopens a
+			   module of its own list.  */
+			if (dl_unloading(tpnt)) {
+				_dl_internal_error_number = LD_ERROR_UNLOADING;
+				_dl_close(infile);
+				return NULL;
+			}
 			/* Already loaded */
 			tpnt->usage_count++;
 			tpnt->init_flag |= DL_OPENED2;

@@ -174,20 +174,45 @@ void (*const _dl_mutex_fork) (enum fork_hook_op) attribute_hidden
 # define dl_tls_unlock()	do { } while (0)
 #endif
 
+#ifdef SHARED
+/* Link the local scope of a module into the global scope, unless it is
+   in already.  dlclose unlinks it when it unloads the module.  */
+static void dl_link_scope(struct elf_resolve *t)
+{
+	struct r_scope_elem *ls;
+
+	if (t == _dl_loaded_modules || t->symbol_scope.r_nlist == 0)
+		return;
+	for (ls = &_dl_loaded_modules->symbol_scope; ls->next; ls = ls->next)
+		if (ls->next == &t->symbol_scope)
+			return;
+	ls->next = &t->symbol_scope;
+}
+#endif
+
 /* RTLD_NODELETE, from dlopen's flags or DF_1_NODELETE, keeps a module
-   loaded by one more reference.  It is taken once dlopen succeeds, so
-   that a failed dlopen still unloads the module.  */
+   loaded by one more reference, and the modules it needs, its local
+   scope, with it; the scope goes into the global one, so that it stays
+   there when the module that brought it in is unloaded.  It is taken
+   once dlopen succeeds, so that a failed dlopen still unloads the
+   module.  */
 static void dl_hold_nodelete(struct dyn_elf *handle)
 {
-	unsigned int i;
+	unsigned int i, k;
 
 	for (i = 0; i < handle->init_fini.nlist; i++) {
 		struct elf_resolve *t = handle->init_fini.init_fini[i];
 
 		if ((t->rtld_flags & RTLD_NODELETE)
 		    && !(t->init_flag & DL_NODELETE_HELD)) {
-			t->usage_count++;
 			t->init_flag |= DL_NODELETE_HELD;
+			if (t->symbol_scope.r_nlist == 0)
+				t->usage_count++;
+			for (k = 0; k < t->symbol_scope.r_nlist; k++)
+				t->symbol_scope.r_list[k]->usage_count++;
+#ifdef SHARED
+			dl_link_scope(t);
+#endif
 		}
 	}
 }
@@ -362,7 +387,8 @@ static const char *const dl_error_names[] = {
 #endif
 	"Bad handle",
 	"Unable to resolve symbol",
-	"Cannot allocate memory in static TLS block"
+	"Cannot allocate memory in static TLS block",
+	"Library is being unloaded"
 };
 
 
@@ -525,9 +551,6 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	struct elf_resolve **init_fini_list;
 	static bool _dl_init;
 	struct elf_resolve **local_scope;
-#ifdef SHARED
-	struct r_scope_elem *ls;
-#endif
 #if defined(USE_TLS) && USE_TLS
 	bool any_tls = false;
 #endif
@@ -626,6 +649,17 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 		dl_unmap_cache();
 		return NULL;
 	}
+#ifdef SHARED
+	/* The program itself, found by its path when ld.so was run with it
+	   as an argument and mapped it like a library: the global handle,
+	   as for a null name.  */
+	if (tpnt == _dl_loaded_modules) {
+		tpnt->usage_count--;
+		dl_tls_unlock();
+		dl_unmap_cache();
+		return _dl_symbol_tables;
+	}
+#endif
 	dyn_chain = (struct dyn_elf *) _dl_malloc(sizeof(struct dyn_elf));
 	memset(dyn_chain, 0, sizeof(struct dyn_elf));
 	dyn_chain->dyn = tpnt;
@@ -635,20 +669,39 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 	if (tpnt->init_flag & DL_OPENED2) {
 		_dl_if_debug_print("Lib: %s already opened\n", libname);
-		/* see if there is a handle from a earlier dlopen */
-		for (handle = _dl_handles->next_handle; handle; handle = handle->next_handle) {
-			if (handle->dyn == tpnt) {
-				dyn_chain->init_fini.init_fini = handle->init_fini.init_fini;
-				dyn_chain->init_fini.nlist = handle->init_fini.nlist;
-				for (i = 0; i < dyn_chain->init_fini.nlist; i++)
-					dyn_chain->init_fini.init_fini[i]->rtld_flags |= (flag & (RTLD_GLOBAL|RTLD_NODELETE));
-				dyn_chain->next = handle->next;
+		/* See if there is a handle from an earlier dlopen.  The new
+		   handle gets its own copy of its lists and a reference on
+		   each module in them, as dlclose drops one from each.  One
+		   that was loaded only as a dependency so far has no handle
+		   and gets a complete one below.  */
+		for (handle = _dl_handles->next_handle; handle; handle = handle->next_handle)
+			if (handle->dyn == tpnt)
 				break;
+		if (handle) {
+			nlist = handle->init_fini.nlist;
+			init_fini_list = _dl_malloc(nlist * sizeof(struct elf_resolve *));
+			for (i = 0; i < nlist; i++) {
+				init_fini_list[i] = handle->init_fini.init_fini[i];
+				init_fini_list[i]->rtld_flags |= (flag & (RTLD_GLOBAL|RTLD_NODELETE));
+				/* The module itself got its reference when
+				   it was found.  */
+				if (init_fini_list[i] != tpnt)
+					init_fini_list[i]->usage_count++;
 			}
+			dyn_chain->init_fini.init_fini = init_fini_list;
+			dyn_chain->init_fini.nlist = nlist;
+			for (rpnt = handle->next; rpnt; rpnt = rpnt->next) {
+				dyn_ptr->next = _dl_malloc(sizeof(struct dyn_elf));
+				memset(dyn_ptr->next, 0, sizeof(struct dyn_elf));
+				dyn_ptr->next->prev = dyn_ptr;
+				dyn_ptr = dyn_ptr->next;
+				dyn_ptr->dyn = rpnt->dyn;
+			}
+			dl_hold_nodelete(dyn_chain);
+			dl_tls_unlock();
+			dl_unmap_cache();
+			return dyn_chain;
 		}
-		dl_hold_nodelete(dyn_chain);
-		dl_tls_unlock();
-		return dyn_chain;
 	}
 
 	_dl_if_debug_print("Looking for needed libraries\n");
@@ -708,6 +761,9 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	i = 0;
 	for (runp2 = dep_list; runp2; runp2 = runp2->next) {
 		init_fini_list[i++] = runp2->tpnt;
+		/* A module dlopened before has its list already.  */
+		if (runp2->tpnt->rtld_local)
+			continue;
 		for (runp = runp2->tpnt->init_fini; runp; runp = runp->next) {
 			if (!(runp->tpnt->rtld_flags & RTLD_GLOBAL)) {
 				tmp = _dl_malloc(sizeof(struct init_fini_list));
@@ -783,17 +839,23 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	 * ready to be used as it is, because _dl_loaded_modules already points
 	 * to the dlopened library.
 	 */
-	for (ls = &_dl_loaded_modules->symbol_scope; ls && ls->next; ls = ls->next);
-
-	/* Extend the global scope by adding the local scope of the dlopened DSO. */
-	ls->next = &dyn_chain->dyn->symbol_scope;
+	/* Extend the global scope by adding the local scope of the dlopened
+	   DSO, unless it is in already: a module loaded before as a
+	   dependency only, then dlopened.  */
+	dl_link_scope(dyn_chain->dyn);
 #endif
 #ifdef __mips__
 	/*
 	 * Relocation of the GOT entries for MIPS have to be done
-	 * after all the libraries have been loaded.
+	 * after all the libraries have been loaded.  Only for the ones
+	 * this dlopen loaded, at the end of the list: the others are
+	 * relocated already.
 	 */
-	_dl_perform_mips_global_got_relocations(tpnt, !now_flag);
+	for (tpnt1 = _dl_loaded_modules; tpnt1; tpnt1 = tpnt1->next)
+		if (!(tpnt1->init_flag & RELOCS_DONE))
+			break;
+	if (tpnt1)
+		_dl_perform_mips_global_got_relocations(tpnt1, !now_flag);
 #endif
 
 	if (_dl_fixup(dyn_chain, &_dl_loaded_modules->symbol_scope, now_flag))
@@ -866,6 +928,10 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	}
 
 #endif
+	/* The loader takes RTLD_GLOBAL and RTLD_NODELETE only for a module
+	   it maps; one loaded before, as a dependency, gets them here.  */
+	for (i = 0; i < nlist; i++)
+		init_fini_list[i]->rtld_flags |= (flag & (RTLD_GLOBAL | RTLD_NODELETE));
 	dl_hold_nodelete(dyn_chain);
 	dl_tls_unlock();
 
@@ -1064,8 +1130,8 @@ static int do_dlclose(void *vhandle, int need_fini)
 	struct dyn_elf *handle;
 	ElfW(Addr) end = 0, start = (ElfW(Addr))(~0ULL);
 	unsigned int i, j;
-	struct r_scope_elem *ls, *ls_next = NULL;
-	struct elf_resolve **handle_rlist;
+	struct r_scope_elem *ls;
+	bool *gone;
 
 #if defined(USE_TLS) && USE_TLS
 	bool any_tls = false;
@@ -1096,42 +1162,29 @@ static int do_dlclose(void *vhandle, int need_fini)
 		_dl_handles = rpnt->next_handle;
 	_dl_if_debug_print("%s: usage count: %d\n",
 			handle->dyn->libname, handle->dyn->usage_count);
-	if (handle->dyn->usage_count != 1) {
-		handle->dyn->usage_count--;
-		dl_tls_unlock();
-		_dl_free(handle);
-		return 0;
-	}
-
-	/* Store the handle's local scope array for later removal */
-	handle_rlist = handle->dyn->symbol_scope.r_list;
-
-	/* Store references to the local scope entries for later removal */
-	for (ls = &_dl_loaded_modules->symbol_scope; ls && ls->next; ls = ls->next)
-		if (ls->next->r_list[0] == handle->dyn) {
-			break;
-		}
-	/* ls points to the previous local symbol scope */
-	if(ls && ls->next)
-		ls_next = ls->next->next;
-
 	dl_tls_unlock();
 
-	/* OK, this is a valid handle - now close out the file.  Count down
-	   each module just before its destructors: one of them may dlclose
-	   a module that comes later in the list.  */
+	/* OK, this is a valid handle - now close out the file.  A destructor
+	   may dlclose another handle, which can unload modules of this list
+	   that this call leaves loaded: count each module down just before
+	   its destructors, and later touch only the modules this call took
+	   to zero.  */
+	gone = alloca(handle->init_fini.nlist * sizeof(*gone));
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
 		dl_tls_lock();
-		tpnt->usage_count--;
+		gone[j] = --tpnt->usage_count == 0;
 		dl_tls_unlock();
-		if (tpnt->usage_count == 0) {
-			if ((tpnt->dynamic_info[DT_FINI]
-			     || tpnt->dynamic_info[DT_FINI_ARRAY])
-			 && need_fini
-			 && !(tpnt->init_flag & FINI_FUNCS_CALLED)
-			) {
-				tpnt->init_flag |= FINI_FUNCS_CALLED;
+		if (gone[j]) {
+			bool fini = (tpnt->dynamic_info[DT_FINI]
+				     || tpnt->dynamic_info[DT_FINI_ARRAY])
+				    && need_fini
+				    && !(tpnt->init_flag & FINI_FUNCS_CALLED);
+
+			/* From here dlopen refuses it, also when it has no
+			   destructors to run.  */
+			tpnt->init_flag |= FINI_FUNCS_CALLED;
+			if (fini) {
 
 				if (tpnt->dynamic_info[DT_FINI_ARRAY]) {
 					dl_elf_fini = (int (*)(void)) DL_RELOC_ADDR(tpnt->loadaddr, tpnt->dynamic_info[DT_FINI_ARRAY]);
@@ -1155,11 +1208,20 @@ static int do_dlclose(void *vhandle, int need_fini)
 	/* The destructors have run; the modules leave the lists and the
 	   TLS bookkeeping.  */
 	dl_tls_lock();
+
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
-		if (tpnt->usage_count == 0) {
+		if (gone[j]) {
+			/* Out of the global scope if dlopen linked it in.  */
+			for (ls = &_dl_loaded_modules->symbol_scope; ls->next; ls = ls->next)
+				if (ls->next == &tpnt->symbol_scope) {
+					ls->next = ls->next->next;
+					break;
+				}
+
 			_dl_if_debug_print("unmapping: %s\n", tpnt->libname);
 			end = 0;
+			start = (ElfW(Addr))(~0ULL);
 			for (i = 0, ppnt = tpnt->ppnt;
 					i < tpnt->n_phent; ppnt++, i++) {
 				if (ppnt->p_type != PT_LOAD)
@@ -1266,15 +1328,10 @@ static int do_dlclose(void *vhandle, int need_fini)
 				}
 			}
 			_dl_free(tpnt->libname);
-			if (handle->dyn != tpnt)
-				_dl_free(tpnt->symbol_scope.r_list);
+			_dl_free(tpnt->symbol_scope.r_list);
 			_dl_free(tpnt);
 		}
 	}
-	/* Unlink and release the handle's local scope from global one */
-	if(ls)
-		ls->next = ls_next;
-	_dl_free(handle_rlist);
 
 	for (rpnt1 = handle->next; rpnt1; rpnt1 = rpnt1_tmp) {
 		rpnt1_tmp = rpnt1->next;

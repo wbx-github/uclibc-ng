@@ -156,6 +156,7 @@ struct elf_resolve {
 #define DL_RESERVED	    0x000020
 #define DL_TLS_SLOTINFO	    0x000040	/* in the TLS slotinfo list */
 #define DL_NODELETE_HELD    0x000080	/* RTLD_NODELETE reference taken */
+#define DL_BY_NAME	    0x000100	/* found by a name without a path */
 
 extern struct dyn_elf     * _dl_symbol_tables;
 extern struct elf_resolve * _dl_loaded_modules;
@@ -187,5 +188,6 @@ extern char * _dl_library_path;
 #define LD_BAD_HANDLE 10
 #define LD_NO_SYMBOL 11
 #define LD_ERROR_STATIC_TLS 12
+#define LD_ERROR_UNLOADING 13
 
 #endif /* _DL_HASH_H */
