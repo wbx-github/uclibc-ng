@@ -224,6 +224,9 @@ __pthread_initialize_minimal_internal (void)
   *__libc_dl_error_tsd () = *(*GL(dl_error_catch_tsd)) ();
   GL(dl_error_catch_tsd) = &__libc_dl_error_tsd;
 
+  /* No thread exists yet and nothing holds the lock, so ld.so can switch
+     from not locking at all to the real lock here.  */
+  GL(dl_tls_lock_fn) = &_dl_tls_lock_hook;
 #endif
 
   /* Register the fork generation counter with the libc.  */

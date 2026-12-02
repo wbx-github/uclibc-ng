@@ -54,9 +54,112 @@
 extern void _dl_add_to_slotinfo(struct link_map  *l);
 #endif
 
+#include <stdarg.h>
+#include <unistd.h>
+/* dlopen and dlclose print under the TLS lock, which a cancellation
+   would leave taken: write without a cancellation point, and without
+   stdio, which a static program may not have.  Like ld.so's _dl_dprintf,
+   only %s, %d, %i, %x and %p; %x takes an unsigned long, as with ld.so,
+   for the addresses the loader code passes.  */
+struct dl_nc_out {
+	int fd;
+	unsigned int len;
+	char buf[128];
+};
+
+static void dl_nc_put(struct dl_nc_out *o, const char *s, size_t n)
+{
+	while (n > 0) {
+		size_t k = sizeof(o->buf) - o->len;
+
+		if (k > n)
+			k = n;
+		memcpy(o->buf + o->len, s, k);
+		o->len += k;
+		s += k;
+		n -= k;
+		if (o->len == sizeof(o->buf)) {
+			__write_nocancel(o->fd, o->buf, o->len);
+			o->len = 0;
+		}
+	}
+}
+
+static void __attribute__ ((unused))
+dl_nc_dprintf(int fd, const char *fmt, ...)
+{
+	struct dl_nc_out o;
+	va_list ap;
+	char num[24], *p;
+	long int v;
+	unsigned long u;
+
+	o.fd = fd;
+	o.len = 0;
+	va_start(ap, fmt);
+	for (; *fmt; ++fmt) {
+		if (*fmt != '%' || !fmt[1]) {
+			dl_nc_put(&o, fmt, 1);
+			continue;
+		}
+		switch (*++fmt) {
+		case 's':
+			p = va_arg(ap, char *);
+			if (!p)
+				p = "(null)";
+			dl_nc_put(&o, p, strlen(p));
+			continue;
+		case 'd':
+		case 'i':
+		case 'x':
+		case 'p':
+			break;
+		default:
+			dl_nc_put(&o, fmt - 1, 2);
+			continue;
+		}
+		p = num + sizeof(num);
+		if (*fmt == 'x' || *fmt == 'p') {
+			if (*fmt == 'p')
+				u = (unsigned long) va_arg(ap, void *);
+			else
+				u = va_arg(ap, unsigned long);
+			do {
+				*--p = "0123456789abcdef"[u & 0xf];
+				u >>= 4;
+			} while (u);
+			*--p = 'x';
+			*--p = '0';
+		} else {
+			v = va_arg(ap, int);
+			u = v < 0 ? -(unsigned long) v : (unsigned long) v;
+			do {
+				*--p = '0' + u % 10;
+				u /= 10;
+			} while (u);
+			if (v < 0)
+				*--p = '-';
+		}
+		dl_nc_put(&o, p, num + sizeof(num) - p);
+	}
+	va_end(ap);
+	if (o.len)
+		__write_nocancel(fd, o.buf, o.len);
+}
+
 /* TODO: get rid of global lock and use more finegrained locking, or
  * perhaps RCU for the global structures */
 __UCLIBC_MUTEX_STATIC(_dl_mutex, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
+
+/* The TLS bookkeeping has a lock of its own, which, unlike _dl_mutex, is
+   not held over constructors and destructors.  */
+#if defined(USE_TLS) && USE_TLS
+# define dl_tls_lock()		_dl_tls_lock_hook (1)
+# define dl_tls_unlock()	_dl_tls_lock_hook (0)
+#else
+# define dl_tls_lock()		do { } while (0)
+# define dl_tls_unlock()	do { } while (0)
+#endif
 
 #ifdef SHARED
 # if defined(USE_TLS) && USE_TLS
@@ -114,6 +217,10 @@ int _dl_errno                  = 0;         /* We can't use the real errno in ld
 /* This global variable is also to communicate with debuggers such as gdb. */
 struct r_debug *_dl_debug_addr = NULL;
 
+/* The loader's code below prints its errors with _dl_dprintf, which
+   outside ld.so is stdio's dprintf.  */
+#undef _dl_dprintf
+#define _dl_dprintf dl_nc_dprintf
 #include "../ldso/dl-array.c"
 #include "../ldso/dl-debug.c"
 
@@ -135,7 +242,7 @@ const size_t _dl_tls_static_surplus = 2048;
 # define _dl_if_debug_print(fmt, args...) \
 	do { \
 	if (_dl_debug) \
-		fprintf(stderr, "%s():%i: " fmt, __func__, __LINE__, ## args); \
+		dl_nc_dprintf(2, "%s():%d: " fmt, __func__, __LINE__, ## args); \
 	} while (0)
 #else
 # define _dl_if_debug_print(fmt, args...)
@@ -371,9 +478,13 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	_dl_if_debug_print("Trying to dlopen '%s', RTLD_GLOBAL:%d RTLD_NOW:%d\n",
 			(char*)libname, (flag & RTLD_GLOBAL ? 1:0), (now_flag & RTLD_NOW ? 1:0));
 
+	/* From here until the TLS generation is bumped, as loading a module
+	   already gives it a TLS module ID.  */
+	dl_tls_lock();
 	tpnt = _dl_load_shared_library(flag & (RTLD_NOLOAD | RTLD_GLOBAL | RTLD_NODELETE),
 					&rpnt, tfrom, (char*)libname, 0);
 	if (tpnt == NULL) {
+		dl_tls_unlock();
 		_dl_unmap_cache();
 		return NULL;
 	}
@@ -397,6 +508,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 				break;
 			}
 		}
+		dl_tls_unlock();
 		return dyn_chain;
 	}
 
@@ -507,13 +619,13 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	}
 #ifdef __SUPPORT_LD_DEBUG__
 	if (_dl_debug) {
-		fprintf(stderr, "\nINIT/FINI order and dependencies:\n");
+		dl_nc_dprintf(2, "\nINIT/FINI order and dependencies:\n");
 		for (i = 0; i < nlist; i++) {
-			fprintf(stderr, "lib: %s has deps:\n", init_fini_list[i]->libname);
+			dl_nc_dprintf(2, "lib: %s has deps:\n", init_fini_list[i]->libname);
 			runp = init_fini_list[i]->init_fini;
 			for (; runp; runp = runp->next)
-				fprintf(stderr, " %s ", runp->tpnt->libname);
-			fprintf(stderr, "\n");
+				dl_nc_dprintf(2, " %s ", runp->tpnt->libname);
+			dl_nc_dprintf(2, "\n");
 		}
 	}
 #endif
@@ -601,6 +713,7 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	}
 
 #endif
+	dl_tls_unlock();
 
 	/* Notify the debugger we have added some objects. */
 	if (_dl_debug_addr) {
@@ -648,9 +761,12 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 	return (void *) dyn_chain;
 
 oops:
-	/* Something went wrong.  Clean up and return NULL. */
+	/* Something went wrong.  Clean up and return NULL.  Still under the
+	   TLS lock: a module ID may be taken but not yet in the slotinfo
+	   list, and do_dlclose (..., 0) runs no destructors.  */
 	_dl_unmap_cache();
 	do_dlclose(dyn_chain, 0);
+	dl_tls_unlock();
 	return NULL;
 }
 
@@ -858,6 +974,9 @@ static int do_dlclose(void *vhandle, int need_fini)
 		}
 	}
 
+	/* The destructors have run; from here until the TLS generation is
+	   bumped the modules leave the TLS bookkeeping.  */
+	dl_tls_lock();
 	for (j = 0; j < handle->init_fini.nlist; ++j) {
 		tpnt = handle->init_fini.init_fini[j];
 		if (tpnt->usage_count == 0) {
@@ -1058,6 +1177,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 			_dl_tls_static_used = tls_free_start;
 	}
 #endif
+	dl_tls_unlock();
 
 	if (_dl_debug_addr) {
 		dl_brk = (void (*)(void)) _dl_debug_addr->r_brk;

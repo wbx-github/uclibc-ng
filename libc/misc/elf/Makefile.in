@@ -6,18 +6,19 @@
 
 subdirs += libc/misc/elf
 
-libc_a_CSRC = dl-support.c dl-static-tls.c dl-core.c dl-iterate-phdr.c
+libc_a_CSRC = dl-support.c dl-static-tls.c dl-tls-lock.c dl-core.c dl-iterate-phdr.c
 # _dl_aux_init runs before the thread pointer exists, so a canary read
 # from the TCB faults.
 CFLAGS-dl-support.c=$(SSP_DISABLE_FLAGS)
 CFLAGS-dl-iterate-phdr.c=-D_GNU_SOURCE -I$(top_srcdir)ldso/ldso/$(TARGET_ARCH) -I$(top_srcdir)ldso/include
+CFLAGS-dl-tls-lock.c=-I$(top_srcdir)ldso/ldso/$(TARGET_ARCH) -I$(top_srcdir)ldso/include
 CFLAGS-dl-core.c=-I$(top_srcdir)ldso/ldso/$(TARGET_ARCH) -I$(top_srcdir)ldso/include
 
 MISC_ELF_OUT:=$(top_builddir)libc/misc/elf
 MISC_ELF_OBJ:=$(patsubst %.c,$(MISC_ELF_OUT)/%.o,$(libc_a_CSRC))
 
 libc-static-y += $(MISC_ELF_OBJ)
-libc-shared-y += $(MISC_ELF_OUT)/dl-iterate-phdr.oS
+libc-shared-y += $(MISC_ELF_OUT)/dl-iterate-phdr.oS $(MISC_ELF_OUT)/dl-tls-lock.oS
 
 objclean-y+= CLEAN_libc/misc/elf
 

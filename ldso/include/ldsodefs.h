@@ -125,6 +125,20 @@ EXTERN size_t _dl_tls_generation;
 
 EXTERN void (*_dl_init_static_tls) (struct link_map *);
 
+/* Lock (1) or unlock (0) the TLS bookkeeping: module IDs, the slotinfo
+   list and the static TLS block.  Recursive.  It lives in libc;
+   ld.so reaches it through _dl_tls_lock_fn, which stays NULL until libc
+   is initialized, while there is only one thread.  */
+extern void _dl_tls_lock_hook (int lock) attribute_hidden;
+#ifdef SHARED
+EXTERN void (*_dl_tls_lock_fn) (int);
+#endif
+#if defined SHARED && defined IS_IN_rtld
+# define _dl_tls_lock_get()	(_dl_tls_lock_fn)
+#else
+# define _dl_tls_lock_get()	(&_dl_tls_lock_hook)
+#endif
+
 /* We have the auxiliary vector.  */
 #define HAVE_AUX_VECTOR
 
