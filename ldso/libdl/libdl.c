@@ -1007,7 +1007,8 @@ static int do_dlclose(void *vhandle, int need_fini)
 					/* All dynamically loaded modules with TLS are unloaded. */
 					_dl_tls_max_dtv_idx = _dl_tls_static_nelem;
 
-				if (tls_lmap->l_tls_offset != NO_TLS_OFFSET) {
+				if (tls_lmap->l_tls_offset != NO_TLS_OFFSET
+				    && tls_lmap->l_tls_offset != FORCED_DYNAMIC_TLS_OFFSET) {
 					/*
 					 * Collect a contiguous chunk built from the objects in
 					 * this search list, going in either direction.  When the

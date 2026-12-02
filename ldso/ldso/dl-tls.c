@@ -104,8 +104,11 @@ int
 internal_function
 _dl_try_allocate_static_tls (struct link_map* map)
 {
-	/* If the alignment requirements are too high fail.  */
-	if (map->l_tls_align > _dl_tls_static_align)
+	/* A thread already has the module's TLS in its own block, and
+	   __tls_get_addr would keep handing that out.  Fail, as when the
+	   alignment requirements are too high.  */
+	if (map->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET
+	    || map->l_tls_align > _dl_tls_static_align)
 	{
 fail:
 		return -1;
@@ -130,7 +133,9 @@ fail:
 	size_t offset = _dl_tls_static_used + (freebytes - n
 		- map->l_tls_firstbyte_offset);
 
-	map->l_tls_offset = _dl_tls_static_used = offset;
+	/* Atomic for __tls_get_addr, which reads it without the lock.  */
+	__atomic_store_n (&map->l_tls_offset, offset, __ATOMIC_RELAXED);
+	_dl_tls_static_used = offset;
 # elif defined(TLS_DTV_AT_TP)
 	size_t used;
 	size_t check;
@@ -143,7 +148,7 @@ fail:
 	if (check > _dl_tls_static_size)
 		goto fail;
 
-	map->l_tls_offset = offset;
+	__atomic_store_n (&map->l_tls_offset, offset, __ATOMIC_RELAXED);
 	_dl_tls_static_used = used;
 # else
 #  error "Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined"
@@ -202,14 +207,8 @@ _dl_nothread_init_static_tls (struct link_map *map)
 #  error "Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined"
 # endif
 
-	/* Fill in the DTV slot so that a later LD/GD access will find it.  */
-	dtv_t *dtv = THREAD_DTV ();
-	if (!(map->l_tls_modid <= dtv[-1].counter)) {
-		_dl_dprintf(2, "map->l_tls_modid <= dtv[-1].counter FAILED!\n");
-		_dl_exit(30);
-	}
-	dtv[map->l_tls_modid].pointer.val = dest;
-	dtv[map->l_tls_modid].pointer.is_static = true;
+	/* The DTV slot is __tls_get_addr's to fill: the module's slot may lie
+	   beyond this thread's DTV, which only it grows.  */
 
 	/* Initialize the memory.  */
 	_dl_memcpy(dest, map->l_tls_initimage, map->l_tls_initimage_size);
@@ -556,7 +555,8 @@ _dl_allocate_tls_init (void *result)
 	     not be the generation counter.  */
 	  maxgen = MAX (maxgen, listp->slotinfo[cnt].gen);
 
-	  if (map->l_tls_offset == NO_TLS_OFFSET)
+	  if (map->l_tls_offset == NO_TLS_OFFSET
+	      || map->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET)
 	    {
 	      /* For dynamically loaded modules we simply store
 		 the value indicating deferred allocation.  */
@@ -817,6 +817,19 @@ _dl_update_slotinfo (unsigned long int req_modid)
 }
 
 
+/* This thread's copy of the TLS of MAP, which is in the static block.  */
+static void *
+static_tls_block (struct link_map *map)
+{
+# ifdef TLS_TCB_AT_TP
+	return (char *) THREAD_SELF - map->l_tls_offset;
+# elif defined(TLS_DTV_AT_TP)
+	return (char *) THREAD_SELF + map->l_tls_offset + TLS_PRE_TCB_SIZE;
+# else
+#  error "Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined"
+# endif
+}
+
 /* The generic dynamic and local dynamic model cannot be used in
    statically linked applications.  */
 void *
@@ -852,8 +865,39 @@ __tls_get_addr (GET_ADDR_ARGS)
 	  the_map = listp->slotinfo[idx].map;
 	}
 
-      p = dtv[GET_ADDR_MODULE].pointer.val = allocate_and_init (the_map);
+      /* Where the module's TLS lives is decided under the TLS lock, as
+	 dlopen may be moving it into the static block right now.  Only
+	 FORCED_DYNAMIC_TLS_OFFSET is final and can be taken without it.  */
+      if (__atomic_load_n (&the_map->l_tls_offset, __ATOMIC_RELAXED)
+	  != FORCED_DYNAMIC_TLS_OFFSET)
+	{
+	  void (*lock) (int) = _dl_tls_lock_get ();
+
+	  if (lock)
+	    lock (1);
+	  /* From here on this module's TLS stays where this thread gets
+	     it; a later static TLS relocation against it fails.  */
+	  if (the_map->l_tls_offset == NO_TLS_OFFSET)
+	    __atomic_store_n (&the_map->l_tls_offset,
+			      FORCED_DYNAMIC_TLS_OFFSET, __ATOMIC_RELAXED);
+	  else if (the_map->l_tls_offset != FORCED_DYNAMIC_TLS_OFFSET)
+	    {
+	      /* dlopen put the module into the static TLS block and, as
+		 it no longer holds the lock, has initialized it.  */
+	      p = static_tls_block (the_map);
+	      if (lock)
+		lock (0);
+	      dtv[GET_ADDR_MODULE].pointer.is_static = true;
+	      dtv[GET_ADDR_MODULE].pointer.val = p;
+	      return (char *) p + GET_ADDR_OFFSET;
+	    }
+	  if (lock)
+	    lock (0);
+	}
+
+      p = allocate_and_init (the_map);
       dtv[GET_ADDR_MODULE].pointer.is_static = false;
+      dtv[GET_ADDR_MODULE].pointer.val = p;
     }
 
   return (char *) p + GET_ADDR_OFFSET;
@@ -890,6 +934,22 @@ _dl_tls_get_addr_soft (struct link_map *map)
 #endif
   if (map->l_tls_modid > (size_t) dtv[-1].counter)
     return NULL;
+
+  if (__builtin_expect (dtv[0].counter != _dl_tls_generation, 0))
+    {
+      /* The DTV is not current: the slot may still hold what this
+	 thread had for an earlier module with the same ID.  */
+      size_t idx = map->l_tls_modid;
+      struct dtv_slotinfo_list *listp = _dl_tls_dtv_slotinfo_list;
+
+      while (idx >= listp->len)
+	{
+	  idx -= listp->len;
+	  listp = listp->next;
+	}
+      if (dtv[0].counter < listp->slotinfo[idx].gen)
+	return NULL;
+    }
 
   p = dtv[map->l_tls_modid].pointer.val;
   if (p == TLS_DTV_UNALLOCATED)

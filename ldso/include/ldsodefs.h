@@ -34,6 +34,19 @@
 #define GL(x) _##x
 #define GLRO(x) _##x
 
+#ifndef NO_TLS_OFFSET
+# define NO_TLS_OFFSET	0
+#endif
+/* l_tls_offset of a dlopened module that a thread already reached
+   through __tls_get_addr: it stays out of the static TLS block.  */
+#if NO_TLS_OFFSET == 0
+# define FORCED_DYNAMIC_TLS_OFFSET	-1
+#elif NO_TLS_OFFSET == -1
+# define FORCED_DYNAMIC_TLS_OFFSET	-2
+#else
+# error "FORCED_DYNAMIC_TLS_OFFSET is not defined"
+#endif
+
 /* Variable pointing to the end of the stack (or close to it).  This value
    must be constant over the runtime of the application.  Some programs
    might use the variable which results in copy relocations on some
@@ -63,12 +76,14 @@ extern int _dl_try_allocate_static_tls (struct link_map* map)
 /* Taken from glibc/elf/dl-reloc.c */
 #define CHECK_STATIC_TLS(sym_map)											\
 	do {																	\
-		if (__builtin_expect ((sym_map)->l_tls_offset == NO_TLS_OFFSET, 0))	\
+		if (__builtin_expect ((sym_map)->l_tls_offset == NO_TLS_OFFSET		\
+		     || (sym_map)->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET, 0))	\
 			_dl_allocate_static_tls (sym_map);								\
 	} while (0)
 #define TRY_STATIC_TLS(sym_map)												\
-	(__builtin_expect ((sym_map)->l_tls_offset != NO_TLS_OFFSET, 1)			\
-		 || _dl_try_allocate_static_tls (sym_map) == 0)
+	(__builtin_expect ((sym_map)->l_tls_offset != FORCED_DYNAMIC_TLS_OFFSET, 1)	\
+	 && (__builtin_expect ((sym_map)->l_tls_offset != NO_TLS_OFFSET, 1)		\
+		 || _dl_try_allocate_static_tls (sym_map) == 0))
 
 /* These are internal entry points to the two halves of _dl_allocate_tls,
    only used within rtld.c itself at startup time.  */
