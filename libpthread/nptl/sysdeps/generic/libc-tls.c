@@ -85,6 +85,7 @@ extern size_t (*const _dl_tls_static_surplus) (void) attribute_hidden
 	__attribute__ ((weak));
 /* Size actually allocated in the static TLS block.  */
 size_t _dl_tls_static_used;
+size_t _dl_tls_static_start;
 /* Alignment requirement of the static TLS block.  */
 size_t _dl_tls_static_align;
 
@@ -316,6 +317,7 @@ __libc_setup_tls (size_t tcbsize, size_t tcbalign)
   memsz += tcb_offset;
   init_static_tls (memsz, MAX (TLS_TCB_ALIGN, max_align));
 # endif
+  GL(dl_tls_static_start) = GL(dl_tls_static_used);
 }
 
 /* Get size and alignment requirements of the static TLS block.  Here,

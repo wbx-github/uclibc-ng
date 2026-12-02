@@ -425,6 +425,7 @@ _dl_determine_tlsoffset (void)
 # else
 #  error "Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined"
 # endif
+  _dl_tls_static_start = _dl_tls_static_used;
 
   /* The alignment requirement for the static TLS block.  */
   _dl_tls_static_align = max_align;

@@ -146,6 +146,9 @@ EXTERN size_t _dl_tls_static_nelem;
 EXTERN size_t _dl_tls_static_size;
 /* Size actually allocated in the static TLS block.  */
 EXTERN size_t _dl_tls_static_used;
+/* _dl_tls_static_used for the modules there from the start, below which
+   dlclose never gives anything back.  */
+EXTERN size_t _dl_tls_static_start;
 /* Alignment requirement of the static TLS block.  */
 EXTERN size_t _dl_tls_static_align;
 /* Function pointer for catching TLS errors.  */

@@ -346,6 +346,39 @@ _dl_tls_symaddr(struct link_map *map, const ElfW(Addr) st_value)
 }
 #endif
 
+#if defined(USE_TLS) && USE_TLS
+/* Give back the static TLS behind the last block still in use.  Taken
+   from the loaded modules rather than from the ones just closed, so that
+   it does not matter in which order dlclose removes them.  A hole lower
+   down stays unused until everything above it is free.  */
+static void
+static_tls_shrink(void)
+{
+	struct elf_resolve *t;
+	size_t used = _dl_tls_static_start;
+
+	for (t = _dl_loaded_modules; t; t = t->next) {
+		struct link_map *l = (struct link_map *) t;
+		size_t end;
+
+		if (l->l_tls_blocksize == 0
+		    || l->l_tls_offset == NO_TLS_OFFSET
+		    || l->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET)
+			continue;
+# if defined(TLS_TCB_AT_TP)
+		end = l->l_tls_offset;
+# elif defined(TLS_DTV_AT_TP)
+		end = l->l_tls_offset + l->l_tls_blocksize;
+# else
+#  error Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined
+# endif
+		if (end > used)
+			used = end;
+	}
+	_dl_tls_static_used = used;
+}
+#endif
+
 /* Returns true when a non-empty entry was found.  */
 static bool
 remove_slotinfo(size_t idx, struct dtv_slotinfo_list *listp, size_t disp,
@@ -934,8 +967,6 @@ static int do_dlclose(void *vhandle, int need_fini)
 
 #if defined(USE_TLS) && USE_TLS
 	bool any_tls = false;
-	size_t tls_free_start = NO_TLS_OFFSET;
-	size_t tls_free_end = NO_TLS_OFFSET;
 	struct link_map *tls_lmap;
 #endif
 
@@ -1041,76 +1072,10 @@ static int do_dlclose(void *vhandle, int need_fini)
 					/* All dynamically loaded modules with TLS are unloaded. */
 					_dl_tls_max_dtv_idx = _dl_tls_static_nelem;
 
-				if (tls_lmap->l_tls_offset != NO_TLS_OFFSET
-				    && tls_lmap->l_tls_offset != FORCED_DYNAMIC_TLS_OFFSET) {
-					/*
-					 * Collect a contiguous chunk built from the objects in
-					 * this search list, going in either direction.  When the
-					 * whole chunk is at the end of the used area then we can
-					 * reclaim it.
-					 */
-# if defined(TLS_TCB_AT_TP)
-					if (tls_free_start == NO_TLS_OFFSET
-						|| (size_t) tls_lmap->l_tls_offset == tls_free_start) {
-						/* Extend the contiguous chunk being reclaimed. */
-						tls_free_start
-							= tls_lmap->l_tls_offset -
-							  tls_lmap->l_tls_blocksize;
-
-						if (tls_free_end == NO_TLS_OFFSET)
-							tls_free_end = tls_lmap->l_tls_offset;
-					} else if (tls_lmap->l_tls_offset - tls_lmap->l_tls_blocksize
-							== tls_free_end)
-						/* Extend the chunk backwards.  */
-						tls_free_end = tls_lmap->l_tls_offset;
-					else {
-						/*
-						 * This isn't contiguous with the last chunk freed.
-						 * One of them will be leaked unless we can free
-						 * one block right away.
-						 */
-						if (tls_free_end == _dl_tls_static_used) {
-							_dl_tls_static_used = tls_free_start;
-							tls_free_end = tls_lmap->l_tls_offset;
-							tls_free_start
-								= tls_free_end - tls_lmap->l_tls_blocksize;
-						} else if ((size_t) tls_lmap->l_tls_offset
-								== _dl_tls_static_used)
-							_dl_tls_static_used = tls_lmap->l_tls_offset -
-								tls_lmap->l_tls_blocksize;
-						else if (tls_free_end < (size_t) tls_lmap->l_tls_offset) {
-							/*
-							 * We pick the later block. It has a chance
-							 * to be freed.
-							 */
-							tls_free_end = tls_lmap->l_tls_offset;
-							tls_free_start = tls_free_end -
-								tls_lmap->l_tls_blocksize;
-						}
-					}
-# elif defined(TLS_DTV_AT_TP)
-					if ((size_t) tls_lmap->l_tls_offset == tls_free_end)
-						/* Extend the contiguous chunk being reclaimed. */
-						tls_free_end -= tls_lmap->l_tls_blocksize;
-					else if (tls_lmap->l_tls_offset + tls_lmap->l_tls_blocksize
-							== tls_free_start)
-						/* Extend the chunk backwards. */
-						tls_free_start = tls_lmap->l_tls_offset;
-					else {
-						/*
-						 * This isn't contiguous with the last chunk
-						 * freed. One of them will be leaked.
-						 */
-						if (tls_free_end == _dl_tls_static_used)
-							_dl_tls_static_used = tls_free_start;
-						tls_free_start = tls_lmap->l_tls_offset;
-						tls_free_end = tls_free_start +
-							tls_lmap->l_tls_blocksize;
-					}
-# else
-#  error Either TLS_TCB_AT_TP or TLS_DTV_AT_TP must be defined
-# endif
-				} else {
+				/* Static TLS is given back below, once all of the
+				   modules are gone.  */
+				if (tls_lmap->l_tls_offset == NO_TLS_OFFSET
+				    || tls_lmap->l_tls_offset == FORCED_DYNAMIC_TLS_OFFSET) {
 
 #define TLS_DTV_UNALLOCATED	((void *) -1l)
 
@@ -1211,8 +1176,7 @@ static int do_dlclose(void *vhandle, int need_fini)
 			_dl_exit(30);
 		}
 
-		if (tls_free_end == _dl_tls_static_used)
-			_dl_tls_static_used = tls_free_start;
+		static_tls_shrink();
 	}
 #endif
 	dl_tls_unlock();
