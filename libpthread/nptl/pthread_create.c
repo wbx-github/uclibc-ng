@@ -367,15 +367,25 @@ start_thread (void *arg)
   char *sp = CURRENT_STACK_FRAME;
 #ifdef _STACK_GROWS_DOWN
   size_t freesize = (sp - (char *) pd->stackblock) & ~pagesize_m1;
-#else
-  size_t freesize = ((char *) pd->stackblock - sp) & ~pagesize_m1;
-#endif
   assert (freesize < pd->stackblock_size);
 
   /* madvise is not supported on MMU-less systems. */
-#ifdef  __ARCH_USE_MMU__
+# ifdef __ARCH_USE_MMU__
   if (freesize > PTHREAD_STACK_MIN)
     madvise (pd->stackblock, freesize - PTHREAD_STACK_MIN, MADV_DONTNEED);
+# endif
+#else
+  /* What is free lies above the stack pointer: from a page above
+     sp + PTHREAD_STACK_MIN up to the guard below the descriptor, as in
+     glibc's advise_stack_range.  */
+  uintptr_t freeblock = ((uintptr_t) sp + PTHREAD_STACK_MIN + pagesize_m1)
+			& ~pagesize_m1;
+  uintptr_t free_end = ((uintptr_t) pd - pd->guardsize) & ~pagesize_m1;
+
+# ifdef __ARCH_USE_MMU__
+  if (free_end > freeblock)
+    madvise ((void *) freeblock, free_end - freeblock, MADV_DONTNEED);
+# endif
 #endif
 
   /* If the thread is detached free the TCB.  */
