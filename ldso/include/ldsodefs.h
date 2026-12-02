@@ -6,6 +6,27 @@
 #include <features.h>
 #include <tls.h>
 
+/* gcc before 4.7 has no __atomic builtins; the loader and NPTL use them
+   for loads and stores only.  There a volatile access stands in, and
+   acquire and release add a compiler barrier: enough on one CPU, not
+   on SMP hardware that reorders memory accesses.  */
+#ifndef __ATOMIC_RELAXED
+# define __ATOMIC_RELAXED	0
+# define __ATOMIC_ACQUIRE	2
+# define __ATOMIC_RELEASE	3
+# define __atomic_load_n(p, mo)						\
+  ({ __typeof__ (*(p)) __al_v = *(volatile __typeof__ (*(p)) *) (p);	\
+     if ((mo) != __ATOMIC_RELAXED)					\
+       __asm__ __volatile__ ("" ::: "memory");				\
+     __al_v; })
+# define __atomic_store_n(p, v, mo)					\
+  do {									\
+    if ((mo) != __ATOMIC_RELAXED)					\
+      __asm__ __volatile__ ("" ::: "memory");				\
+    *(volatile __typeof__ (*(p)) *) (p) = (v);				\
+  } while (0)
+#endif
+
 #ifdef __mips__
 /* The MIPS ABI specifies that the dynamic section has to be read-only.  */
 
