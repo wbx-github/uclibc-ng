@@ -163,7 +163,8 @@ __UCLIBC_MUTEX_STATIC(_dl_mutex, PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP);
 
 #ifdef SHARED
 # if defined(USE_TLS) && USE_TLS
-extern struct link_map *_dl_update_slotinfo(unsigned long int req_modid);
+extern struct link_map *_dl_update_slotinfo(unsigned long int req_modid,
+					    size_t new_gen);
 # endif
 
 /* When libdl is loaded as a shared library, we need to load in
@@ -414,8 +415,10 @@ remove_slotinfo(size_t idx, struct dtv_slotinfo_list *listp, size_t disp,
 			_dl_assert(old_map->l_tls_modid == idx);
 
 			/* Mark the entry as unused. */
-			listp->slotinfo[idx - disp].gen = _dl_tls_generation + 1;
-			listp->slotinfo[idx - disp].map = NULL;
+			__atomic_store_n (&listp->slotinfo[idx - disp].gen,
+					  _dl_tls_generation + 1, __ATOMIC_RELAXED);
+			__atomic_store_n (&listp->slotinfo[idx - disp].map,
+					  NULL, __ATOMIC_RELAXED);
 		}
 
 		/*
@@ -431,7 +434,7 @@ remove_slotinfo(size_t idx, struct dtv_slotinfo_list *listp, size_t disp,
 
 		if (listp->slotinfo[idx - disp].map != NULL) {
 			/* Found a new last used index.  */
-			_dl_tls_max_dtv_idx = idx;
+			__atomic_store_n (&_dl_tls_max_dtv_idx, idx, __ATOMIC_RELAXED);
 			return true;
 		}
 	}
@@ -738,45 +741,56 @@ static void *do_dlopen(const char *libname, int flag, ElfW(Addr) from)
 
 #if defined(USE_TLS) && USE_TLS
 
+	/* As glibc does: all new modules with TLS go into the slotinfo list
+	   with the same generation, which is published once, and only then
+	   is static TLS set up that relocation had to put off.  A reader of
+	   that generation, a TLS descriptor's fast path among them, then
+	   finds all of them.  */
 	for (i=0; i < nlist; i++) {
 		struct elf_resolve *tmp_tpnt = init_fini_list[i];
-		/* Only add TLS memory if this object is loaded now and
-		   therefore is not yet initialized.  */
 
+		/* Only if this object is loaded now and therefore is not yet
+		   initialized, and it defines thread local data.  */
 		if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
-		/* Only if the module defines thread local data. */
-			&& __builtin_expect (tmp_tpnt->l_tls_blocksize > 0, 0)) {
-
-			/* Now that we know the object is loaded successfully add
-			modules containing TLS data to the slot info table.  We
-			might have to increase its size.  */
-			_dl_add_to_slotinfo ((struct link_map*)tmp_tpnt);
-
-			/* It is the case in which we couldn't perform TLS static
-			   initialization at relocation time, and we delayed it until
-			   the relocation has been completed. */
-
-			if (tmp_tpnt->l_need_tls_init) {
-				tmp_tpnt->l_need_tls_init = 0;
-# ifdef SHARED
-				/* Update the slot information data for at least the
-				generation of the DSO we are allocating data for.  */
-				_dl_update_slotinfo (tmp_tpnt->l_tls_modid);
-# endif
-
-				_dl_init_static_tls((struct link_map*)tmp_tpnt);
-				_dl_assert (tmp_tpnt->l_need_tls_init == 0);
-		}
-
-		/* We have to bump the generation counter. */
-		any_tls = true;
-		}
+		    && __builtin_expect (tmp_tpnt->l_tls_blocksize > 0, 0))
+			any_tls = true;
 	}
 
-	/* Bump the generation number if necessary.  */
-	if (any_tls && __builtin_expect (++_dl_tls_generation == 0, 0)) {
-		_dl_debug_early("TLS generation counter wrapped! Please report this.");
-		_dl_exit(30);
+	if (any_tls) {
+		if (__builtin_expect (_dl_tls_generation + 1 == 0, 0)) {
+			_dl_debug_early("TLS generation counter wrapped! Please report this.");
+			_dl_exit(30);
+		}
+
+		for (i=0; i < nlist; i++) {
+			struct elf_resolve *tmp_tpnt = init_fini_list[i];
+
+			if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
+			    && tmp_tpnt->l_tls_blocksize > 0)
+				_dl_add_to_slotinfo ((struct link_map*)tmp_tpnt);
+		}
+
+		/* Publishes the slotinfo entries to __tls_get_addr.  */
+		__atomic_store_n (&_dl_tls_generation, _dl_tls_generation + 1,
+				  __ATOMIC_RELEASE);
+
+		for (i=0; i < nlist; i++) {
+			struct elf_resolve *tmp_tpnt = init_fini_list[i];
+
+			/* Static TLS that could not be initialized at relocation
+			   time.  */
+			if (!(tmp_tpnt->init_flag & INIT_FUNCS_CALLED)
+			    && tmp_tpnt->l_tls_blocksize > 0
+			    && tmp_tpnt->l_need_tls_init) {
+				tmp_tpnt->l_need_tls_init = 0;
+# ifdef SHARED
+				_dl_update_slotinfo (tmp_tpnt->l_tls_modid,
+						     _dl_tls_generation);
+# endif
+				_dl_init_static_tls((struct link_map*)tmp_tpnt);
+				_dl_assert (tmp_tpnt->l_need_tls_init == 0);
+			}
+		}
 	}
 
 #endif
@@ -1070,7 +1084,9 @@ static int do_dlclose(void *vhandle, int need_fini)
 						_dl_tls_dtv_slotinfo_list, 0,
 						(tpnt->init_flag & INIT_FUNCS_CALLED)))
 					/* All dynamically loaded modules with TLS are unloaded. */
-					_dl_tls_max_dtv_idx = _dl_tls_static_nelem;
+					__atomic_store_n (&_dl_tls_max_dtv_idx,
+							  _dl_tls_static_nelem,
+							  __ATOMIC_RELAXED);
 
 				/* Static TLS is given back below, once all of the
 				   modules are gone.  */
@@ -1171,10 +1187,12 @@ static int do_dlclose(void *vhandle, int need_fini)
 #if defined(USE_TLS) && USE_TLS
 	/* If we removed any object which uses TLS bump the generation counter.  */
 	if (any_tls) {
-		if (__builtin_expect(++_dl_tls_generation == 0, 0)) {
+		if (__builtin_expect(_dl_tls_generation + 1 == 0, 0)) {
 			_dl_debug_early("TLS generation counter wrapped!  Please report to the uClibc mailing list.\n");
 			_dl_exit(30);
 		}
+		__atomic_store_n (&_dl_tls_generation, _dl_tls_generation + 1,
+				  __ATOMIC_RELEASE);
 
 		static_tls_shrink();
 	}

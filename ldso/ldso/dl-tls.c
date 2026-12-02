@@ -40,7 +40,8 @@ void *(*_dl_memalign_function) (size_t __boundary, size_t __size) = NULL;
 void (*_dl_free_function) (void *__ptr);
 #endif
 void *_dl_memalign (size_t __boundary, size_t __size);
-struct link_map *_dl_update_slotinfo (unsigned long int req_modid);
+struct link_map *_dl_update_slotinfo (unsigned long int req_modid,
+				      size_t new_gen);
 
 /* Round up N to the nearest multiple of P, where P is a power of 2
    --- without using libgcc division routines.  */
@@ -175,7 +176,8 @@ fail:
 		 * the DSO we are allocating data for.
 		 */
 		if (__builtin_expect (THREAD_DTV()[0].counter != _dl_tls_generation, 0))
-			(void) _dl_update_slotinfo (map->l_tls_modid);
+			(void) _dl_update_slotinfo (map->l_tls_modid,
+						    _dl_tls_generation);
 #endif
 		_dl_init_static_tls (map);
 	}
@@ -220,14 +222,15 @@ oom (void)
 	_dl_exit(127);
 }
 
-/* Make DTV, which holds dtv[-1].counter slots, big enough for every
-   module ID handed out so far, and return the new one.  The caller
-   installs it.  */
+/* Make DTV, which holds dtv[-1].counter slots, big enough for module
+   IDs up to MAX_MODID, and return the new one.  The caller installs it.
+   MAX_MODID is one value the caller read: _dl_tls_max_dtv_idx can drop
+   meanwhile when another thread runs dlclose.  */
 static dtv_t *
-resize_dtv (dtv_t *dtv)
+resize_dtv (dtv_t *dtv, size_t max_modid)
 {
   dtv_t *newp;
-  size_t newsize = _dl_tls_max_dtv_idx + DTV_SURPLUS;
+  size_t newsize = max_modid + DTV_SURPLUS;
   size_t oldsize = dtv[-1].counter;
 
 #ifdef SHARED
@@ -317,7 +320,10 @@ _dl_next_tls_modid (void)
       /* No gaps, allocate a new entry.  */
     nogaps:
 
-      result = ++_dl_tls_max_dtv_idx;
+      /* Under the TLS lock; atomic for _dl_update_slotinfo and
+	 allocate_dtv, which read it without.  */
+      result = _dl_tls_max_dtv_idx + 1;
+      __atomic_store_n (&_dl_tls_max_dtv_idx, result, __ATOMIC_RELAXED);
     }
 
   return result;
@@ -484,7 +490,8 @@ allocate_dtv (void *result)
   /* We allocate a few more elements in the dtv than are needed for the
      initial set of modules.  This should avoid in most cases expansions
      of the dtv.  */
-  dtv_length = _dl_tls_max_dtv_idx + DTV_SURPLUS;
+  dtv_length = __atomic_load_n (&_dl_tls_max_dtv_idx, __ATOMIC_RELAXED)
+	       + DTV_SURPLUS;
   dtv = _dl_calloc (dtv_length + 2, sizeof (dtv_t));
   if (dtv != NULL)
     {
@@ -589,7 +596,7 @@ _dl_allocate_tls_init (void *result)
      taken, can be shorter than the module IDs in use now.  */
   if (dtv[-1].counter < _dl_tls_max_dtv_idx)
     {
-      dtv = resize_dtv (dtv);
+      dtv = resize_dtv (dtv, _dl_tls_max_dtv_idx);
       INSTALL_DTV (result, &dtv[-1]);
     }
 
@@ -736,91 +743,67 @@ allocate_and_init (struct link_map *map)
 }
 
 struct link_map *
-_dl_update_slotinfo (unsigned long int req_modid)
+_dl_update_slotinfo (unsigned long int req_modid, size_t new_gen)
 {
   struct link_map *the_map = NULL;
   dtv_t *dtv = THREAD_DTV ();
 
-  /* The global dl_tls_dtv_slotinfo array contains for each module
-     index the generation counter current when the entry was created.
-     This array never shrinks so that all module indices which were
-     valid at some time can be used to access it.  Before the first
-     use of a new module index in this function the array was extended
-     appropriately.  Access also does not have to be guarded against
-     modifications of the array.  It is assumed that pointer-size
-     values can be read atomically even in SMP environments.  It is
-     possible that other threads at the same time dynamically load
-     code and therefore add to the slotinfo list.  This is a problem
-     since we must not pick up any information about incomplete work.
-     The solution to this is to ignore all dtv slots which were
-     created after the one we are currently interested.  We know that
-     dynamic loading for this module is completed and this is the last
-     load operation we know finished.  */
-  unsigned long int idx = req_modid;
-  struct dtv_slotinfo_list *listp = _dl_tls_dtv_slotinfo_list;
-
+  /* Bring this thread's DTV up to generation NEW_GEN, as glibc does:
+     the caller read it with acquire, or holds the TLS lock, so the
+     slotinfo entries up to it are visible.  Entries of later
+     generations may be half written; they are left alone, and a later
+     call picks them up.  dlopen and dlclose may run meanwhile, so
+     _dl_tls_max_dtv_idx is read once, and module IDs beyond it are
+     ignored.  */
   _dl_debug_early ("Updating slotinfo for module %d\n", req_modid);
 
-  while (idx >= listp->len)
+  if (dtv[0].counter < new_gen)
     {
-      idx -= listp->len;
-      listp = listp->next;
-    }
-
-  if (dtv[0].counter < listp->slotinfo[idx].gen)
-    {
-      /* The generation counter for the slot is higher than what the
-	 current dtv implements.  We have to update the whole dtv but
-	 only those entries with a generation counter <= the one for
-	 the entry we need.  */
-      size_t new_gen = listp->slotinfo[idx].gen;
+      struct dtv_slotinfo_list *listp = _dl_tls_dtv_slotinfo_list;
+      size_t max_modid = __atomic_load_n (&_dl_tls_max_dtv_idx,
+					  __ATOMIC_RELAXED);
       size_t total = 0;
 
-      /* We have to look through the entire dtv slotinfo list.  */
-      listp =  _dl_tls_dtv_slotinfo_list;
+      _dl_assert (max_modid >= req_modid);
+
       do
 	{
 	  size_t cnt;
 
 	  for (cnt = total == 0 ? 1 : 0; cnt < listp->len; ++cnt)
 	    {
-	      size_t gen = listp->slotinfo[cnt].gen;
+	      size_t modid = total + cnt;
 
+	      if (modid > max_modid)
+		break;
+
+	      size_t gen = __atomic_load_n (&listp->slotinfo[cnt].gen,
+					    __ATOMIC_RELAXED);
+
+	      /* Younger than what we update to: may be incomplete.  */
 	      if (gen > new_gen)
-		/* This is a slot for a generation younger than the
-		   one we are handling now.  It might be incompletely
-		   set up so ignore it.  */
 		continue;
 
-	      /* If the entry is older than the current dtv layout we
-		 know we don't have to handle it.  */
+	      /* Already in this thread's DTV.  */
 	      if (gen <= dtv[0].counter)
 		continue;
 
-	      /* If there is no map this means the entry is empty.  */
-	      struct link_map *map = listp->slotinfo[cnt].map;
-	      if (map == NULL)
-		{
-		  /* If this modid was used at some point the memory
-		     might still be allocated.  */
-		  if (! dtv[total + cnt].pointer.is_static
-		      && dtv[total + cnt].pointer.val != TLS_DTV_UNALLOCATED)
-		    {
-		      _dl_free (dtv[total + cnt].pointer.val);
-		      dtv[total + cnt].pointer.val = TLS_DTV_UNALLOCATED;
-		    }
-
-		  continue;
-		}
+	      /* If there is no map this means the entry is empty.  The ID
+		 comes from the slot, not from the map, which a dlclose in
+		 another thread may be freeing.  */
+	      struct link_map *map
+		= __atomic_load_n (&listp->slotinfo[cnt].map,
+				   __ATOMIC_RELAXED);
 
 	      /* Check whether the current dtv array is large enough.  */
-	      size_t modid = map->l_tls_modid;
-	      _dl_assert (total + cnt == modid);
 	      if (dtv[-1].counter < modid)
 		{
-		  _dl_assert (map->l_tls_modid
-			      <= _dl_tls_max_dtv_idx + DTV_SURPLUS);
-		  dtv = resize_dtv (dtv);
+		  /* Nothing to free in a slot the DTV does not have.  */
+		  if (map == NULL)
+		    continue;
+
+		  dtv = resize_dtv (dtv, max_modid);
+		  _dl_assert (modid <= dtv[-1].counter);
 
 		  /* Install this new dtv in the thread data
 		     structures.  */
@@ -849,8 +832,13 @@ _dl_update_slotinfo (unsigned long int req_modid)
 	    }
 
 	  total += listp->len;
+	  if (total > max_modid)
+	    break;
+
+	  /* Linked in by _dl_add_to_slotinfo only once set up.  */
+	  listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
 	}
-      while ((listp = listp->next) != NULL);
+      while (listp != NULL);
 
       /* This will be the new maximum generation counter.  */
       dtv[0].counter = new_gen;
@@ -882,9 +870,18 @@ __tls_get_addr (GET_ADDR_ARGS)
   struct link_map *the_map = NULL;
   void *p;
 
-  if (__builtin_expect (dtv[0].counter != _dl_tls_generation, 0))
+  /* Relaxed is enough to notice that the DTV is behind: the code that
+     reaches this module is synchronized with the dlopen that loaded it.
+     Bringing the DTV up to date needs the acquire load, which pairs with
+     the release store in dlopen and dlclose and so makes the slotinfo
+     entries up to that generation visible.  */
+  if (__builtin_expect (dtv[0].counter
+			!= __atomic_load_n (&_dl_tls_generation,
+					    __ATOMIC_RELAXED), 0))
     {
-      the_map = _dl_update_slotinfo (GET_ADDR_MODULE);
+      size_t gen = __atomic_load_n (&_dl_tls_generation, __ATOMIC_ACQUIRE);
+
+      the_map = _dl_update_slotinfo (GET_ADDR_MODULE, gen);
       dtv = THREAD_DTV ();
     }
 
@@ -902,10 +899,11 @@ __tls_get_addr (GET_ADDR_ARGS)
 	  while (idx >= listp->len)
 	    {
 	      idx -= listp->len;
-	      listp = listp->next;
+	      listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
 	    }
 
-	  the_map = listp->slotinfo[idx].map;
+	  the_map = __atomic_load_n (&listp->slotinfo[idx].map,
+				     __ATOMIC_RELAXED);
 	}
 
       /* Where the module's TLS lives is decided under the TLS lock, as
@@ -978,7 +976,9 @@ _dl_tls_get_addr_soft (struct link_map *map)
   if (map->l_tls_modid > (size_t) dtv[-1].counter)
     return NULL;
 
-  if (__builtin_expect (dtv[0].counter != _dl_tls_generation, 0))
+  if (__builtin_expect (dtv[0].counter
+			!= __atomic_load_n (&_dl_tls_generation,
+					    __ATOMIC_ACQUIRE), 0))
     {
       /* The DTV is not current: the slot may still hold what this
 	 thread had for an earlier module with the same ID.  */
@@ -988,9 +988,10 @@ _dl_tls_get_addr_soft (struct link_map *map)
       while (idx >= listp->len)
 	{
 	  idx -= listp->len;
-	  listp = listp->next;
+	  listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
 	}
-      if (dtv[0].counter < listp->slotinfo[idx].gen)
+      if (dtv[0].counter < __atomic_load_n (&listp->slotinfo[idx].gen,
+					    __ATOMIC_RELAXED))
 	return NULL;
     }
 
@@ -1035,7 +1036,7 @@ _dl_add_to_slotinfo (struct link_map  *l)
 	 the first slot.  */
       _dl_assert (idx == 0);
 
-      listp = prevp->next = (struct dtv_slotinfo_list *)
+      listp = (struct dtv_slotinfo_list *)
 	_dl_malloc (sizeof (struct dtv_slotinfo_list)
 		+ TLS_SLOTINFO_SURPLUS * sizeof (struct dtv_slotinfo));
       if (listp == NULL)
@@ -1045,11 +1046,6 @@ _dl_add_to_slotinfo (struct link_map  *l)
 	     application will crash or be terminated anyway very
 	     soon.  */
 
-	  /* We have to do this since some entries in the dtv
-	     slotinfo array might already point to this
-	     generation.  */
-	  ++_dl_tls_generation;
-
 	  _dl_dprintf(2, "cannot create TLS data structures: ABORT\n");
 	  _dl_exit (127);
 	}
@@ -1058,16 +1054,17 @@ _dl_add_to_slotinfo (struct link_map  *l)
       listp->next = NULL;
       _dl_memset (listp->slotinfo, '\0',
 	      TLS_SLOTINFO_SURPLUS * sizeof (struct dtv_slotinfo));
+
+      /* Only now that it is set up, for readers that walk the list
+	 without the TLS lock.  */
+      __atomic_store_n (&prevp->next, listp, __ATOMIC_RELEASE);
     }
 
-  /* Add the information into the slotinfo data structure.  */
-  listp->slotinfo[idx].map = l;
-  listp->slotinfo[idx].gen = _dl_tls_generation + 1;
-  /* ??? ideally this would be done once per call to dlopen.  However there's
-     no easy way to indicate whether a library used TLS, so do it here
-	 instead. */
-  /* Bump the TLS generation number.  */
-  _dl_tls_generation++;
+  /* Add the information into the slotinfo data structure, for the
+     generation dlopen publishes once all its modules are in.  */
+  __atomic_store_n (&listp->slotinfo[idx].map, l, __ATOMIC_RELAXED);
+  __atomic_store_n (&listp->slotinfo[idx].gen, _dl_tls_generation + 1,
+		    __ATOMIC_RELAXED);
 }
 
 #ifdef SHARED
