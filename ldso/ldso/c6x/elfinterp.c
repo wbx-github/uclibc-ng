@@ -165,7 +165,7 @@ _dl_do_reloc (struct elf_resolve *tpnt,struct r_scope_elem *scope,
 		symbol_tpnt = tpnt;
 	} else {
 		symbol_addr = (unsigned long) _dl_find_hash(symname,
-							    scope, NULL, elf_machine_type_class(reloc_type),
+							    scope, tpnt, elf_machine_type_class(reloc_type),
 							    &sym_ref);
 		/*
 		 * We want to allow undefined references to weak symbols - this might
