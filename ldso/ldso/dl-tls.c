@@ -268,7 +268,7 @@ resize_dtv (dtv_t *dtv, size_t max_modid)
 
 size_t
 internal_function
-_dl_next_tls_modid (void)
+_dl_next_tls_modid (struct link_map *map)
 {
   size_t result;
 
@@ -298,7 +298,18 @@ _dl_next_tls_modid (void)
 	      }
 
 	    if (result - disp < runp->len)
-	      break;
+	      {
+		/* Take the slot at once, or the next module of the same
+		   dlopen gets it too (glibc BZ #27135).  With the
+		   generation dlopen will publish, not 0 as glibc: readers
+		   that see the slot before then skip it rather than take
+		   the old module's block for the new one.  */
+		__atomic_store_n (&runp->slotinfo[result - disp].gen,
+				  _dl_tls_generation + 1, __ATOMIC_RELAXED);
+		__atomic_store_n (&runp->slotinfo[result - disp].map, map,
+				  __ATOMIC_RELAXED);
+		break;
+	      }
 
 	    disp += runp->len;
 	  }
@@ -979,27 +990,29 @@ _dl_tls_get_addr_soft (struct link_map *map)
   if (map->l_tls_modid > (size_t) dtv[-1].counter)
     return NULL;
 
-  if (__builtin_expect (dtv[0].counter
-			!= __atomic_load_n (&_dl_tls_generation,
-					    __ATOMIC_ACQUIRE), 0))
-    {
-      /* The DTV is not current: the slot may still hold what this
-	 thread had for an earlier module with the same ID.  */
-      size_t idx = map->l_tls_modid;
-      struct dtv_slotinfo_list *listp = _dl_tls_dtv_slotinfo_list;
+  /* The DTV entry is this module's only if its slot names the module
+     with a generation the DTV has reached.  Otherwise the entry may
+     still be what the thread had for an earlier module with the same
+     ID, also with a current DTV: dlopen takes a freed ID before it
+     publishes the module, and a thread that updates meanwhile skips
+     the slot.  */
+  {
+    size_t idx = map->l_tls_modid;
+    struct dtv_slotinfo_list *listp
+      = __atomic_load_n (&_dl_tls_dtv_slotinfo_list, __ATOMIC_ACQUIRE);
 
-      while (idx >= listp->len)
-	{
-	  idx -= listp->len;
-	  listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
-	  /* Not entered yet: dlopen is still loading it.  */
-	  if (listp == NULL)
-	    return NULL;
-	}
-      if (dtv[0].counter < __atomic_load_n (&listp->slotinfo[idx].gen,
-					    __ATOMIC_RELAXED))
-	return NULL;
-    }
+    while (listp != NULL && idx >= listp->len)
+      {
+	idx -= listp->len;
+	listp = __atomic_load_n (&listp->next, __ATOMIC_ACQUIRE);
+      }
+    /* Not entered yet: dlopen is still loading it.  */
+    if (listp == NULL
+	|| __atomic_load_n (&listp->slotinfo[idx].map, __ATOMIC_RELAXED) != map
+	|| dtv[0].counter < __atomic_load_n (&listp->slotinfo[idx].gen,
+					     __ATOMIC_ACQUIRE))
+      return NULL;
+  }
 
   p = dtv[map->l_tls_modid].pointer.val;
   if (p == TLS_DTV_UNALLOCATED)

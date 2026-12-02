@@ -941,7 +941,7 @@ struct elf_resolve *_dl_load_elf_shared_library(unsigned int rflags,
 		tpnt->l_tls_initimage = (void *) tlsppnt->p_vaddr;
 
 		/* Assign the next available module ID.  */
-		tpnt->l_tls_modid = _dl_next_tls_modid ();
+		tpnt->l_tls_modid = _dl_next_tls_modid ((struct link_map *) tpnt);
 
 		/* We know the load address, so add it to the offset. */
 #ifdef __LDSO_STANDALONE_SUPPORT__

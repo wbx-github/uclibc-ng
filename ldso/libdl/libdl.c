@@ -503,10 +503,12 @@ remove_slotinfo(size_t idx, struct dtv_slotinfo_list *listp, size_t disp,
 
 		/*
 		 * If this is not the last currently used entry no need to
-		 * look further.
+		 * look further; _dl_next_tls_modid can then reuse the ID.
 		 */
-		if (idx != _dl_tls_max_dtv_idx)
+		if (idx != _dl_tls_max_dtv_idx) {
+			_dl_tls_dtv_gaps = true;
 			return true;
+		}
 	}
 
 	while (idx - disp > (disp == 0 ? 1 + _dl_tls_static_nelem : 0)) {
