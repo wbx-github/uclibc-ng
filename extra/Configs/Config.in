@@ -632,7 +632,7 @@ config UCLIBC_HAS_THREADS_NATIVE
 		   !TARGET_h8300 && \
 		   !TARGET_hppa && \
 		   !TARGET_ia64 && \
-		   (ARCH_USE_MMU || TARGET_arm || TARGET_xtensa)
+		   (ARCH_USE_MMU || TARGET_arm || TARGET_xtensa || TARGET_riscv32)
 	help
 	  If you want to compile uClibc with NPTL support, then answer Y.
 
