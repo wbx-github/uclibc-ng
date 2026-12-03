@@ -91,6 +91,10 @@ struct elf_resolve {
   Elf32_Word l_gnu_bitmask_idxbits;
   Elf32_Word l_gnu_shift;
   const ElfW(Addr) *l_gnu_bitmask;
+# ifdef __mips__
+  /* .MIPS.xhash: dynsym index of each hash chain entry */
+  const Elf32_Word *l_mips_xlat_zero;
+# endif
 
   union
   {
@@ -157,6 +161,18 @@ struct elf_resolve {
 #define DL_TLS_SLOTINFO	    0x000040	/* in the TLS slotinfo list */
 #define DL_NODELETE_HELD    0x000080	/* RTLD_NODELETE reference taken */
 #define DL_BY_NAME	    0x000100	/* found by a name without a path */
+
+#ifdef __LDSO_GNU_HASH_SUPPORT__
+/* Symbol index of the GNU hash chain entry at HASHARR */
+# ifndef ELF_MACHINE_HASH_SYMIDX
+#  define ELF_MACHINE_HASH_SYMIDX(tpnt, hasharr) \
+	((hasharr) - (tpnt)->l_gnu_chain_zero)
+# endif
+# ifndef ELF_MACHINE_XHASH_SETUP
+#  define ELF_MACHINE_XHASH_SETUP(tpnt, hash32, symbias, dynamic_info) \
+	do { } while (0)
+# endif
+#endif
 
 extern struct dyn_elf     * _dl_symbol_tables;
 extern struct elf_resolve * _dl_loaded_modules;

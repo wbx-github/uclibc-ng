@@ -581,7 +581,7 @@ config UCLIBC_CTOR_DTOR
 
 config LDSO_GNU_HASH_SUPPORT
 	bool "Enable GNU hash style support"
-	depends on HAVE_SHARED && !TARGET_mips
+	depends on HAVE_SHARED
 	help
 	  Newest binutils support a new hash style named GNU-hash. The dynamic
 	  linker will use the new GNU-hash section (.gnu.hash) for symbol lookup
@@ -591,6 +591,9 @@ config LDSO_GNU_HASH_SUPPORT
 	  Further, being the hash table implementation self-contained into each
 	  executable and shared libraries, objects with mixed hash style can
 	  peacefully coexist in the same process.
+
+	  On MIPS the table is .MIPS.xhash instead, which needs binutils 2.33
+	  or newer; older ld rejects --hash-style=gnu there.
 
 	  If you want to use this new feature, answer Y
 

@@ -117,6 +117,11 @@ extern void _dl_protect_relro (struct elf_resolve *l);
 # define DT_GNU_HASH_IDX DT_RELCONT_IDX
 #endif
 
+#if defined __LDSO_GNU_HASH_SUPPORT__ && !defined ELF_MACHINE_GNU_HASH_TAG
+/* The tag of the GNU hash table; MIPS has its own (DT_MIPS_XHASH) */
+# define ELF_MACHINE_GNU_HASH_TAG DT_GNU_HASH
+#endif
+
 #ifdef __LDSO_PRELINK_SUPPORT__
 /* GNU prelink comes just after the GNU hash if present */
 #define DT_GNU_PRELINKED_IDX  (DT_GNU_HASH_IDX + 1)
@@ -138,6 +143,12 @@ unsigned int __dl_parse_dynamic_info(ElfW(Dyn) *dyn_start, unsigned long dynamic
 	ElfW(Dyn) *dpnt = dyn_start;
 
 	for (; dpnt->d_tag; dpnt++) {
+#ifdef __LDSO_GNU_HASH_SUPPORT__
+		if (dpnt->d_tag == ELF_MACHINE_GNU_HASH_TAG) {
+			dynamic_info[DT_GNU_HASH_IDX] = dpnt->d_un.d_ptr;
+			continue;
+		}
+#endif
 		if (dpnt->d_tag < DT_NUM) {
 			dynamic_info[dpnt->d_tag] = dpnt->d_un.d_val;
 #ifndef __mips__
@@ -170,10 +181,6 @@ unsigned int __dl_parse_dynamic_info(ElfW(Dyn) *dyn_start, unsigned long dynamic
 				if (dpnt->d_un.d_val & DF_1_NODELETE)
 					rtld_flags |= RTLD_NODELETE;
 			}
-#ifdef __LDSO_GNU_HASH_SUPPORT__
-			if (dpnt->d_tag == DT_GNU_HASH)
-				dynamic_info[DT_GNU_HASH_IDX] = dpnt->d_un.d_ptr;
-#endif
 #ifdef __LDSO_PRELINK_SUPPORT__
 			if (dpnt->d_tag == DT_GNU_PRELINKED)
 				dynamic_info[DT_GNU_PRELINKED_IDX] = dpnt->d_un.d_val;

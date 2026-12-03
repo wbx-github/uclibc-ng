@@ -141,6 +141,7 @@ struct elf_resolve *_dl_add_elf_hash_table(const char *libname,
 		tpnt->l_gnu_buckets = hash32;
 		hash32 += tpnt->nbucket;
 		tpnt->l_gnu_chain_zero = hash32 - symbias;
+		ELF_MACHINE_XHASH_SETUP(tpnt, hash32, symbias, dynamic_info);
 	} else
 	/* Fall using old SysV hash table if GNU hash is not present */
 #endif
@@ -238,7 +239,7 @@ _dl_lookup_gnu_hash(struct elf_resolve *tpnt, ElfW(Sym) *symtab, unsigned long h
 			const Elf32_Word *hasharr = &tpnt->l_gnu_chain_zero[bucket];
 			do {
 				if (((*hasharr ^ hash) >> 1) == 0) {
-					symidx = hasharr - tpnt->l_gnu_chain_zero;
+					symidx = ELF_MACHINE_HASH_SYMIDX(tpnt, hasharr);
 					strtab = (char *) (tpnt->dynamic_info[DT_STRTAB]);
 					sym = check_match (&symtab[symidx], strtab, undef_name, type_class);
 					if (sym != NULL)
