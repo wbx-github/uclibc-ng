@@ -26,7 +26,9 @@ clear_once_control (void *arg)
 {
   pthread_once_t *once_control = (pthread_once_t *) arg;
 
-  *once_control = 0;
+  /* Not a plain store: on hppa a concurrent kernel CAS could write the
+     old value back over it.  */
+  atomic_exchange_rel (once_control, 0);
   lll_futex_wake (once_control, INT_MAX, LLL_PRIVATE);
 }
 
