@@ -170,6 +170,7 @@ config TARGET_LDSO_NAME
 config TARGET_ARCH_BITS
 	int
 	default 64 if TARGET_aarch64
+	default 64 if TARGET_alpha
 	default 64 if TARGET_ia64
 	default 64 if TARGET_loongarch64
 	default 64 if TARGET_powerpc64
