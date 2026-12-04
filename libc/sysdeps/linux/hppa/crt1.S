@@ -45,8 +45,13 @@
 #endif
 
 	/* Have the linker create plabel words
-           so we get PLABEL32 relocs and not 21/14 */
+           so we get PLABEL32 relocs and not 21/14.  In a PIE they
+           are relocated at run time, so keep them out of .rodata.  */
+#ifdef __PIC__
+	.section	.data.rel.ro,"aw"
+#else
 	.section	.rodata
+#endif
 	.align 4
 .Lpmain:
 	.word P%main
@@ -71,19 +76,24 @@ _start:
 	ldo	64(%sp), %sp
 	/* TODO: Follow ABI? Place more things on the stack here... */
 
+	/* void (*rtld_fini) (void) (6th argument), from the dynamic
+	   linker, or 0 from the kernel.  Store it before %r23 is
+	   reused for init.  */
+	stw	%r23, -56(%sp)
+
 #ifdef __PIC__
 	/* load main (1st argument) */
-	addil	LR'.Lpmain, %r19
-	ldw	RR'.Lpmain(%r1), %r26
+	addil	LT'.Lpmain, %r19
+	ldw	RT'.Lpmain(%r1), %r26
 	ldw	0(%r26),%r26
 	/* argc and argv should be in 25 and 24 (2nd and 3rd argument) */
 	/* void (*init) (void) (4th argument) */
-	addil	LR'.Lp_init, %r19
-	ldw	RR'.Lp_init(%r1), %r23
+	addil	LT'.Lp_init, %r19
+	ldw	RT'.Lp_init(%r1), %r23
 	ldw	0(%r23), %r23
 	/* void (*fini) (void) (5th argument) */
-	addil	LR'.Lp_fini, %r19
-	ldw	RR'.Lp_fini(%r1), %r22
+	addil	LT'.Lp_fini, %r19
+	ldw	RT'.Lp_fini(%r1), %r22
 	ldw	0(%r22), %r22
 #else
 	/* load main (1st argument) */
@@ -99,14 +109,14 @@ _start:
 #endif
 	/* Store 5th argument */
 	stw	%r22, -52(%sp)
-	/* void (*rtld_fini) (void) (6th argument) */
-	stw	%r23, -56(%sp)
 	/* void *stack_end (7th argument) */
 	stw	%sp, -60(%sp)
 
+#ifndef __PIC__
 	/* load global */
 	ldil	L%$global$, %dp
 	ldo	R%$global$(%dp), %dp
+#endif
 
 	bl	__uClibc_main,%r2
 	nop

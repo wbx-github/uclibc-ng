@@ -114,6 +114,10 @@ static unsigned int nlist; /* # items in init_fini_list */
 /* We need to take the address of _start instead of its FUNCDESC:
    declare it as void* to control the relocation emitted.  */
 extern void *_start;
+#elif defined(__hppa__)
+/* In C the address of a function is a plabel on hppa: declare _start
+   as data to get at the code.  */
+extern char _start[];
 #else
 extern void _start(void);
 #endif
@@ -441,7 +445,8 @@ void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 	size_t relro_size = 0;
 	struct r_scope_elem *global_scope;
 	struct elf_resolve **local_scope;
-#if defined(__FDPIC__)
+#if defined(__FDPIC__) || defined(__hppa__)
+	/* ldso calls malloc and friends through function descriptors.  */
 	int rtype_class = ELF_RTYPE_CLASS_DLSYM;
 #else
 	int rtype_class = ELF_RTYPE_CLASS_PLT;
