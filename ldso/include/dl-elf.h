@@ -223,11 +223,12 @@ unsigned int __dl_parse_dynamic_info(ElfW(Dyn) *dyn_start, unsigned long dynamic
 #ifdef __LDSO_GNU_HASH_SUPPORT__
 		ADJUST_DYN_INFO(DT_GNU_HASH_IDX, load_off);
 #endif
-#if defined __i386__ || defined __nios2__
-		/* libgcc's unwinder reads DT_PLTGOT out of the section itself
-		   for the DW_EH_PE_datarel base, and only on these two
-		   targets; elsewhere the section is left alone -- on mips it
-		   is even read-only, like the DT_DEBUG store above.  */
+#if defined __i386__ || defined __ia64__ || defined __nios2__
+		/* libgcc's unwinder reads DT_PLTGOT out of the section itself,
+		   for the DW_EH_PE_datarel base on i386 and nios2 and for the
+		   gp of the object on ia64, which it finds the personality
+		   routine with; elsewhere the section is left alone -- on mips
+		   it is even read-only, like the DT_DEBUG store above.  */
 		if (dynamic_info[DT_PLTGOT]) {
 			ElfW(Dyn) *dp;
 

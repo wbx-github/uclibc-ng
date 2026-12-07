@@ -30,7 +30,8 @@
 
 #include "ldso.h"
 
-#if defined(__SH_FDPIC__)
+#if defined(__SH_FDPIC__) || defined(__ia64__)
+/* The array holds function pointers already.  */
 # define DL_CALL_ARRAY_FUNC(FN, LOADADDR) ((FN)())
 #else
 # define DL_CALL_ARRAY_FUNC(FN, LOADADDR) \

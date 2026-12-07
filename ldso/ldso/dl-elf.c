@@ -1125,6 +1125,13 @@ int _dl_fixup(struct dyn_elf *rpnt, struct r_scope_elem *scope, int now_flag)
    range.  Note that according to the ELF spec, this is completely legal! */
 #ifdef ELF_MACHINE_PLTREL_OVERLAP
 	reloc_size -= tpnt->dynamic_info [DT_PLTRELSZ];
+#elif defined(ELF_MACHINE_PLTREL_MAY_OVERLAP)
+	/* Others, like ia64, leave it to the linker: take DT_JMPREL out
+	   when it ends the DT_REL* table.  */
+	if (tpnt->dynamic_info[DT_JMPREL] && tpnt->dynamic_info[DT_RELOC_TABLE_ADDR]
+	    && tpnt->dynamic_info[DT_RELOC_TABLE_ADDR] + reloc_size
+	       == tpnt->dynamic_info[DT_JMPREL] + tpnt->dynamic_info[DT_PLTRELSZ])
+		reloc_size -= tpnt->dynamic_info[DT_PLTRELSZ];
 #endif
 	if (tpnt->dynamic_info[DT_RELOC_TABLE_ADDR] &&
 	    !(tpnt->init_flag & RELOCS_DONE)) {

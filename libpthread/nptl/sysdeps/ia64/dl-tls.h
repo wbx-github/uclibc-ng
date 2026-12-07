@@ -16,6 +16,9 @@
    License along with the GNU C Library.  If not, see
    <http://www.gnu.org/licenses/>.  */
 
+#ifndef _IA64_DL_TLS_H
+#define _IA64_DL_TLS_H 1
+
 /* On IA-64 __tls_get_addr takes the module and the offset, there is no
    tls_index.  */
 #define GET_ADDR_ARGS		size_t m, size_t offset
@@ -28,3 +31,5 @@ extern void *__tls_get_addr (size_t m, size_t offset);
 
 /* Value used for dtv entries for which the allocation is delayed.  */
 #define TLS_DTV_UNALLOCATED	((void *) -1l)
+
+#endif

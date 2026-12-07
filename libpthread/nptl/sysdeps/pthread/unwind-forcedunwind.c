@@ -36,6 +36,14 @@ static _Unwind_Reason_Code (*libgcc_s_forcedunwind)
   (struct _Unwind_Exception *, _Unwind_Stop_Fn, void *);
 static _Unwind_Word (*libgcc_s_getcfa) (struct _Unwind_Context *);
 
+#ifdef __ia64__
+/* _JMPBUF_CFA_UNWINDS_ADJ needs the register stack too.  */
+static _Unwind_Word (*libgcc_s_getbsp) (struct _Unwind_Context *);
+
+# define ARCH_CANCEL_INIT(handle) \
+  ((libgcc_s_getbsp = __libc_dlsym (handle, "_Unwind_GetBSP")) == NULL)
+#endif
+
 void
 __attribute_noinline__
 pthread_cancel_init (void)
@@ -132,3 +140,14 @@ _Unwind_GetCFA (struct _Unwind_Context *context)
 
   return libgcc_s_getcfa (context);
 }
+
+#ifdef __ia64__
+_Unwind_Word attribute_hidden
+_Unwind_GetBSP (struct _Unwind_Context *context)
+{
+  if (__builtin_expect (libgcc_s_handle == NULL, 0))
+    pthread_cancel_init ();
+
+  return libgcc_s_getbsp (context);
+}
+#endif
