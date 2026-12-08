@@ -176,6 +176,7 @@ config UCLIBC_HAS_FENV
 		   TARGET_nds32 || \
 		   TARGET_or1k || \
 		   TARGET_powerpc || \
+		   TARGET_powerpc64 || \
 		   TARGET_riscv32 || \
 		   TARGET_riscv64 || \
 		   (TARGET_sh && (CONFIG_SH4 || CONFIG_SH4A)) || \

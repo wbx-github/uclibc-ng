@@ -39,6 +39,7 @@ choice
 	default TARGET_nios2 if DESIRED_TARGET_ARCH = "nios2"
 	default TARGET_or1k if DESIRED_TARGET_ARCH = "or1k"
 	default TARGET_powerpc if DESIRED_TARGET_ARCH = "powerpc"
+	default TARGET_powerpc64 if DESIRED_TARGET_ARCH = "powerpc64"
 	default TARGET_riscv64 if DESIRED_TARGET_ARCH = "riscv64"
 	default TARGET_riscv32 if DESIRED_TARGET_ARCH = "riscv32"
 	default TARGET_sh if DESIRED_TARGET_ARCH = "sh"
@@ -127,6 +128,9 @@ config TARGET_or1k
 
 config TARGET_powerpc
 	bool "powerpc"
+
+config TARGET_powerpc64
+	bool "powerpc64"
 
 config TARGET_riscv64
 	bool "riscv64"
@@ -272,6 +276,10 @@ endif
 
 if TARGET_powerpc
 source "extra/Configs/Config.powerpc"
+endif
+
+if TARGET_powerpc64
+source "extra/Configs/Config.powerpc64"
 endif
 
 if TARGET_riscv64
@@ -708,6 +716,7 @@ config PTHREADS_STACK_DEFAULT_SIZE
 	int "Default thread stack size"
 	default 4194304 if TARGET_alpha # 4 MiB
 	default 4194304 if TARGET_powerpc # 4 MiB
+	default 4194304 if TARGET_powerpc64 # 4 MiB
 	default 2097152 # 2 MiB
 	help
 	  Set the default thread stack size. This option is useful on MMU-less

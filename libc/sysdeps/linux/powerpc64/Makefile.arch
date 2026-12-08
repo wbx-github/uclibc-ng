@@ -1,0 +1,9 @@
+# Makefile for uClibc-ng
+#
+# Licensed under the LGPL v2.1, see the file COPYING.LIB in this tarball.
+#
+
+CSRC-y := __syscall_error.c ioctl.c
+
+SSRC-y := \
+	__longjmp.S setjmp.S syscall.S clone.S vfork.S

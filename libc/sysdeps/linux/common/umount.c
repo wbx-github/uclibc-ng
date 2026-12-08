@@ -9,9 +9,10 @@
 #include <sys/syscall.h>
 
 #include <sys/mount.h>
-#ifdef __NR_umount
-_syscall1(int, umount, const char *, specialfile)
-#elif defined __NR_umount2
+/* Prefer umount2: the kernel implements umount as umount2(name, 0), and
+   powerpc64 defines __NR_umount but does not implement it for 64-bit
+   processes (sys_ni_syscall).  */
+#ifdef __NR_umount2
 # ifndef  __UCLIBC_LINUX_SPECIFIC__
 static __always_inline _syscall2(int, umount2, const char *, special_file, int, flags)
 # endif
@@ -19,4 +20,6 @@ int umount(const char *special_file)
 {
 	return umount2(special_file, 0);
 }
+#elif defined __NR_umount
+_syscall1(int, umount, const char *, specialfile)
 #endif
