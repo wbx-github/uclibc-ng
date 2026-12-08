@@ -1,0 +1,23 @@
+#include <stddef.h>
+#include <signal.h>
+#include <sys/ucontext.h>
+
+--
+
+SIG_BLOCK
+SIG_SETMASK
+
+_NSIG8		(_NSIG / 8)
+
+#define ucontext(member)	offsetof (ucontext_t, member)
+
+SC_FLGS		ucontext (uc_flags)
+SC_LINK		ucontext (uc_link)
+SC_STCK		ucontext (uc_stack.ss_sp)
+SC_STSZ		ucontext (uc_stack.ss_size)
+SC_PSW		ucontext (uc_mcontext.psw)
+SC_GPRS		ucontext (uc_mcontext.gregs)
+SC_ACRS		ucontext (uc_mcontext.aregs)
+SC_FPC		ucontext (uc_mcontext.fpregs.fpc)
+SC_FPRS		ucontext (uc_mcontext.fpregs.fprs)
+SC_MASK		ucontext (uc_sigmask)

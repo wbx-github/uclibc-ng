@@ -1,0 +1,7 @@
+#include <sysdep.h>
+#include <tls.h>
+
+MULTIPLE_THREADS_OFFSET		offsetof (tcbhead_t, multiple_threads)
+STACK_GUARD			offsetof (tcbhead_t, stack_guard)
+PTHREAD_TID_OFFSET		offsetof (struct pthread, tid)
+PTHREAD_SIZEOF			sizeof (struct pthread)

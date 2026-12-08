@@ -140,6 +140,11 @@
 #define ELFCLASSM	ELFCLASS64
 #endif
 
+#if defined(__s390x__)
+#define MATCH_MACHINE(x) (x == EM_S390)
+#define ELFCLASSM	ELFCLASS64
+#endif
+
 #if defined(__sh__)
 #define MATCH_MACHINE(x) (x == EM_SH)
 #define ELFCLASSM	ELFCLASS32

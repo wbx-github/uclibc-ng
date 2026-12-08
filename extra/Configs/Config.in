@@ -42,6 +42,7 @@ choice
 	default TARGET_powerpc64 if DESIRED_TARGET_ARCH = "powerpc64"
 	default TARGET_riscv64 if DESIRED_TARGET_ARCH = "riscv64"
 	default TARGET_riscv32 if DESIRED_TARGET_ARCH = "riscv32"
+	default TARGET_s390 if DESIRED_TARGET_ARCH = "s390"
 	default TARGET_sh if DESIRED_TARGET_ARCH = "sh"
 	default TARGET_sparc if DESIRED_TARGET_ARCH = "sparc"
 	default TARGET_sparc64 if DESIRED_TARGET_ARCH = "sparc64"
@@ -138,6 +139,11 @@ config TARGET_riscv64
 config TARGET_riscv32
 	bool "riscv32"
 
+config TARGET_s390
+	bool "s390"
+	help
+	  IBM z/Architecture (64-bit s390x)
+
 config TARGET_sh
 	bool "superh"
 
@@ -165,6 +171,7 @@ config TARGET_LDSO_NAME
 	string
 	default "ld64-uClibc" if TARGET_powerpc64
 	default "ld64-uClibc" if TARGET_sparc64
+	default "ld64-uClibc" if TARGET_s390
 	default "ld64-uClibc" if TARGET_x86_64
 	default "ld64-uClibc" if TARGET_kvx
 	default "ld64-uClibc" if CONFIG_MIPS_N64_ABI
@@ -178,6 +185,7 @@ config TARGET_ARCH_BITS
 	default 64 if TARGET_loongarch64
 	default 64 if TARGET_powerpc64
 	default 64 if TARGET_riscv64
+	default 64 if TARGET_s390
 	default 64 if TARGET_sparc64
 	default 64 if TARGET_x86_64
 	default 64 if TARGET_kvx
@@ -288,6 +296,10 @@ endif
 
 if TARGET_riscv32
 source "extra/Configs/Config.riscv32"
+endif
+
+if TARGET_s390
+source "extra/Configs/Config.s390"
 endif
 
 if TARGET_sh
@@ -623,7 +635,8 @@ config UCLIBC_HAS_LINUXTHREADS
 	# linuxthreads need nanosleep()
 	select UCLIBC_HAS_REALTIME
 	depends on !TARGET_aarch64 && \
-		   !TARGET_metag
+		   !TARGET_metag && \
+		   !TARGET_s390
 	help
 	  If you want to compile uClibc with Linuxthreads support, then answer Y.
 
