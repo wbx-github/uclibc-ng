@@ -235,7 +235,8 @@ elf_machine_load_address (void)
 	     "        nop\n"
 	     "0:      " STRINGXP (PTR_SUBU) " %0, $31, %0\n"
 #else
-	     "0:      lapc $31, 0\n"
+	     "        " STRINGXP (PTR_LA) " %0, 0f\n"
+	     "0:      lapc $31, 0b\n"
 	     "        " STRINGXP (PTR_SUBU) " %0, $31, %0\n"
 #endif
 	     "        .set reorder\n"
