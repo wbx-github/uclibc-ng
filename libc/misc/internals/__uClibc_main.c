@@ -259,7 +259,11 @@ static void __check_one_fd(int fd, int mode)
 		   argument of another overwrites the number register.  */
 		int pid = INTERNAL_SYSCALL (getpid, err, 0);
 		INTERNAL_SYSCALL (kill, err, 2, pid, SIGKILL);
+#ifdef __NR_exit_group
 		INTERNAL_SYSCALL (exit_group, err, 1, 127);
+#else
+		INTERNAL_SYSCALL (exit, err, 1, 127);
+#endif
 	}
     }
 }
