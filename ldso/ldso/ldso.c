@@ -449,6 +449,34 @@ static char **_dl_start_args_adjust(char **argv, unsigned long skip)
 
 	return envp;
 }
+
+/* Make the auxiliary vector describe PROG instead of ld.so, as if the
+   kernel had started PROG, in both the vector and _dl_auxvt.  */
+static void _dl_start_auxv_set_prog(struct elf_resolve *app)
+{
+	ElfW(auxv_t) *av;
+
+	for (av = _dl_auxv_start; av->a_type != AT_NULL; av++) {
+		switch (av->a_type) {
+		case AT_PHDR:
+			av->a_un.a_val = (ElfW(Addr)) app->ppnt;
+			break;
+		case AT_PHNUM:
+			av->a_un.a_val = app->n_phent;
+			break;
+		case AT_ENTRY:
+			av->a_un.a_val = app->l_entry;
+			break;
+		case AT_EXECFN:
+			av->a_un.a_val = (ElfW(Addr)) _dl_progname;
+			break;
+		default:
+			continue;
+		}
+		if (av->a_type < AUX_MAX_AT_ID)
+			_dl_auxvt[av->a_type] = *av;
+	}
+}
 #endif
 
 void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
@@ -473,6 +501,9 @@ void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 	ElfW(Addr) relro_addr = 0;
 	size_t relro_size = 0;
 	struct r_scope_elem *global_scope;
+#ifdef __LDSO_STANDALONE_SUPPORT__
+	int standalone = 0;
+#endif
 	struct elf_resolve **local_scope;
 #if defined(__FDPIC__) || defined(__hppa__) || defined(__ia64__)
 	/* ldso calls malloc and friends through function descriptors.  */
@@ -588,6 +619,7 @@ void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 		char **args = argv;
 		unsigned long skip = 0;
 
+		standalone = 1;
 		tpnt->libname = argv[0];
 		while (argc > 1)
 			if (! _dl_strcmp (argv[1], "--library-path") && argc > 2) {
@@ -644,6 +676,7 @@ of this helper program; chances are you did not intend to run this program.\n\
 			_dl_dprintf(2, "can't load '%s'\n", _dl_progname);
 			_dl_exit(16);
 		}
+		_dl_start_auxv_set_prog(app_tpnt);
 		app_tpnt->rtld_flags = unlazy | RTLD_GLOBAL;
 		/* Mapped like a library, but it is the program.  */
 		app_tpnt->libtype = elf_executable;
@@ -1494,7 +1527,7 @@ of this helper program; chances are you did not intend to run this program.\n\
 	_dl_debug_state();
 
 #ifdef __LDSO_STANDALONE_SUPPORT__
-	if (_start == (void *) _dl_auxvt[AT_ENTRY].a_un.a_val)
+	if (standalone)
 		return (void *) app_tpnt->l_entry;
 	else
 #endif
