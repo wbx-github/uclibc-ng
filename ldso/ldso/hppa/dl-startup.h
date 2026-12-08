@@ -26,8 +26,8 @@ ElfW(Addr) _dl_hppa_main_gp attribute_hidden __attribute_used__;
 /* The kernel enters with argc in %r25 and argv in %r24, and no stack
    frame.  argc and argv do not sit next to %sp: the stack grows up,
    and they are below it, at argv - 4 upwards.  So pass &argc to
-   _dl_start, and drop arguments when run as a command by lowering argc
-   and moving argv, without touching the stack.
+   _dl_start, and take argc back from there afterwards: run as a command,
+   ld.so drops its own arguments by lowering argc and sliding argv down.
 
    No C code runs before %r19 holds the gp of the loader, which is
    DT_PLTGOT plus the load offset.  The load offset is the run-time
@@ -74,17 +74,10 @@ __asm__(
 	/* Save the user entry point address in %r3.  */
 "	copy	%ret0,%r3\n"
 "	copy	%r4,%r19\n"
-	/* See if we were run as a command with the executable file
-	   name as an extra leading argument.  */
-"	addil	LT'_dl_skip_args,%r19\n"
-"	ldw	RT'_dl_skip_args(%r1),%r20\n"
-"	ldw	0(%r20),%r20\n"
-"	ldw	-40(%sp),%r25\n"
-"	comib,=	0,%r20,3f\n"
+	/* Reload argc from the stack: ld.so run as a program has
+	   lowered it.  */
 "	ldw	-44(%sp),%r24\n"
-"	sub	%r25,%r20,%r25\n"
-"	sh2add	%r20,%r24,%r24\n"
-"3:\n"
+"	ldw	-4(%r24),%r25\n"
 "	.pushsection .data\n"
 "	.align	8\n"
 "__dl_fini_plabel:\n"

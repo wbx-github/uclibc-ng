@@ -21,6 +21,12 @@ __asm__ (
 "       CALLR   D1RtP,__dl_start\n"
 "       GETL    D0Ar2,D1Ar1,[A0StP+#-(1*8)]\n"
 "       GETL    D0Ar4,D1Ar3,[A0StP+#-(2*8)]\n"
+	/* Reload argc and envp: ld.so run as a program has moved them.  */
+"       SUB     D1Ar1,D0Ar2,#4\n"
+"       GETD    D1Ar1,[D1Ar1]\n"
+"       ADD     D1Ar3,D1Ar1,#1\n"
+"       LSL     D1Ar3,D1Ar3,#2\n"
+"       ADD     D1Ar3,D1Ar3,D0Ar2\n"
 "       ADDT    A1LbP,CPC1,#HI(__GLOBAL_OFFSET_TABLE__)\n"
 "       ADD     A1LbP,A1LbP,#LO(__GLOBAL_OFFSET_TABLE__+4)\n"
 "       ADDT    A1LbP,A1LbP,#HI(__dl_fini@GOTOFF)\n"

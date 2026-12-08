@@ -422,6 +422,37 @@ static void _dl_setup_progname(const char *argv0)
 	}
 }
 
+#ifdef __LDSO_STANDALONE_SUPPORT__
+/* ld.so was run as a program: drop the first SKIP arguments (ld.so itself
+   and its options) by sliding argv, envp and the auxiliary vector down
+   over them, as glibc does.  argc and argv stay where the kernel put them,
+   so the stack pointer does not move.  Returns the new envp.  */
+static char **_dl_start_args_adjust(char **argv, unsigned long skip)
+{
+	ElfW(Addr) *argcp = (ElfW(Addr) *) argv - 1;
+	char **dst = argv, **src = argv + skip, **envp;
+	ElfW(auxv_t) *auxv, *sauxv;
+
+	*argcp -= skip;
+	while ((*dst++ = *src++) != NULL)
+		;
+	envp = dst;
+	while ((*dst++ = *src++) != NULL)
+		;
+	/* Not from SRC: _dl_unsetenv may have shortened the environment.  */
+	auxv = (ElfW(auxv_t) *) dst;
+	sauxv = _dl_auxv_start;
+	_dl_auxv_start = auxv;
+	do {
+		auxv->a_type = sauxv->a_type;
+		auxv->a_un.a_val = sauxv->a_un.a_val;
+		sauxv++;
+	} while ((auxv++)->a_type != AT_NULL);
+
+	return envp;
+}
+#endif
+
 void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 			  char **envp, char **argv
 			  DL_GET_READY_TO_RUN_EXTRA_PARMS)
@@ -556,6 +587,8 @@ void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 	if (_start == (void *) _dl_auxvt[AT_ENTRY].a_un.a_val) {
 		ElfW(Addr) *aux_dat = (ElfW(Addr) *) argv;
 		int argc = (int) aux_dat[-1];
+		char **args = argv;
+		unsigned long skip = 0;
 
 		tpnt->libname = argv[0];
 		while (argc > 1)
@@ -563,7 +596,7 @@ void *_dl_get_ready_to_run(struct elf_resolve *tpnt, DL_LOADADDR_TYPE load_addr,
 #ifdef __LDSO_LD_LIBRARY_PATH__
 				_dl_library_path = argv[2];
 #endif
-				_dl_skip_args += 2;
+				skip += 2;
 				argc -= 2;
 				argv += 2;
 			} else
@@ -594,9 +627,11 @@ of this helper program; chances are you did not intend to run this program.\n\
 			_dl_exit(1);
 		}
 
-		++_dl_skip_args;
+		++skip;
 		++argv;
 		_dl_progname = argv[0];
+		envp = _dl_start_args_adjust(args, skip);
+		argv = args;
 
 		_dl_symbol_tables = rpnt = _dl_zalloc(sizeof(struct dyn_elf));
 		/*
