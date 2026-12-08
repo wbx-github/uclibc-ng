@@ -26,19 +26,6 @@ __asm__(\
         bl _dl_start\n\
         # Stash user entry point in s0.\n\
         move $s0, $a0\n\
-        # See if we were run as a command with the executable file\n\
-        # name as an extra leading argument.\n\
-        la.pcrel $t0, _dl_skip_args\n\
-        ld.w $a0, $t0, 0\n\
-        # Load the original argument count.\n\
-        ld.d $a1, $sp, 0\n\
-        # Subtract _dl_skip_args from it.\n\
-        sub.d $a1, $a1, $a0\n\
-        # Adjust the stack pointer to skip _dl_skip_args words.\n\
-        slli.d $a0, $a0, 3\n\
-        add.d $sp, $sp, $a0\n\
-        # Save back the modified argument count.\n\
-        st.d $a1, $sp, 0\n\
         # Pass our finalizer function to _start.\n\
         la.pcrel $a0, _dl_fini\n\
         # Jump to the user entry point.\n\

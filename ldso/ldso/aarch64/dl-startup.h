@@ -39,31 +39,6 @@ _dl_start_user:								\n\
 	ldr	x1, [sp]						\n\
 	// get the argv address						\n\
 	add	x2, sp, #(1<<3)						\n\
-	// get _dl_skip_args to see if we were				\n\
-	// invoked as an executable					\n\
-	adrp	x4, _dl_skip_args					\n\
-        ldr	w4, [x4, #:lo12:_dl_skip_args]				\n\
-	// do we need to adjust argc/argv				\n\
-        cmp	w4, 0							\n\
-	beq	.L_done_stack_adjust					\n\
-	// subtract _dl_skip_args from original arg count		\n\
-	sub	x1, x1, x4						\n\
-	// store adjusted argc back to stack				\n\
-	str	x1, [sp]						\n\
-	// find the first unskipped argument				\n\
-	mov	x3, x2							\n\
-	add	x4, x2, x4, lsl #3					\n\
-	// shuffle envp down						\n\
-1:	ldr	x5, [x4], #(1<<3)					\n\
-	str	x5, [x3], #(1<<3)					\n\
-	cmp	x5, #0							\n\
-	bne	1b							\n\
-	// shuffle auxv down						\n\
-1:	ldp	x0, x5, [x4, #(2<<3)]!					\n\
-	stp	x0, x5, [x3], #(2<<3)					\n\
-	cmp	x0, #0							\n\
-	bne	1b							\n\
-.L_done_stack_adjust:							\n\
 	// compute envp							\n\
 	add	x3, x2, x1, lsl #3					\n\
 	add	x3, x3, #(1<<3)						\n\

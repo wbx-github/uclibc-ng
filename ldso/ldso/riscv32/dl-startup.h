@@ -45,18 +45,6 @@ __asm__(\
         jal _dl_start\n\
         # Stash user entry point in s0.\n\
         mv s0, a0\n\
-        # See if we were run as a command with the executable file\n\
-        # name as an extra leading argument.\n\
-        lw a0, _dl_skip_args\n\
-        # Load the original argument count.\n\
-        " STRINGXP (REG_L) " a1, 0(sp)\n\
-        # Subtract _dl_skip_args from it.\n\
-        sub a1, a1, a0\n\
-        # Adjust the stack pointer to skip _dl_skip_args words.\n\
-        sll a0, a0, " STRINGXP (PTRLOG) "\n\
-        add sp, sp, a0\n\
-        # Save back the modified argument count.\n\
-        " STRINGXP (REG_S) " a1, 0(sp)\n\
         # Pass our finalizer function to _start.\n\
         lla a0, _dl_fini\n\
         # Jump to the user entry point.\n\

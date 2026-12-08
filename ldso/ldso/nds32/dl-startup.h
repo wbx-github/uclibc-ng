@@ -35,15 +35,6 @@ _start:\n\
     !addi    $sp,    $sp,    24\n\
 \n\
 _dl_start_user:\n\
-	! See if we were run as a command with the executable file\n\
-	! name as an extra leading argument.\n\
-	! skip these arguments\n\
-	l.w		$r2,	_dl_skip_args@GOTOFF	! args to skip\n\
-	lwi		$r0,	[$sp+0]					! original argc\n\
-	slli	$r1,	$r2,	2				! offset for new sp\n\
-	add		$sp,	$sp,	$r1				! adjust sp to skip args\n\
-	sub		$r0,	$r0,	$r2				! set new argc\n\
-	swi		$r0,	[$sp+0]					! save new argc\n\
 \n\
 	! load address of _dl_fini finalizer function\n\
 	la		$r5, _dl_fini@GOTOFF\n\

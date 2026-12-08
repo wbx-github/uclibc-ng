@@ -9,7 +9,6 @@
  *  Removed 6 useless insns
  * Joern Improved it even further:
  *  -better insn scheduling
- *  -no need for conditional code for _dl_skip_args
  *  -use of assembler .&2 expressions vs. @gotpc refs (avoids need for GP)
  *
  * What this code does:
@@ -30,16 +29,7 @@ __asm__(
     "   bl.d    _dl_start                                       \n"
     "   mov_s   r0, sp          ; pass ptr to aux vector tbl    \n"
 
-    "   ; If ldso ran as cmd with executable file nm as arg     \n"
-    "   ; skip the extra args calc by dl_start()                \n"
-    "   ld_s    r1, [sp]       ; orig argc from aux-vec Tbl     \n"
-
-    "   ld      r12, [pcl, _dl_skip_args@pcl]                   \n"
     "   add     r2, pcl, _dl_fini@pcl       ; finalizer         \n"
-
-    "   add2    sp, sp, r12    ; discard argv entries from stack\n"
-    "   sub_s   r1, r1, r12    ; adjusted argc, on stack        \n"
-    "   st_s    r1, [sp]                                        \n"
 
     "   j_s.d   [r0]           ; app entry point                \n"
     "   mov_s   r0, r2         ; ptr to finalizer _dl_fini      \n"

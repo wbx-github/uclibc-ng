@@ -81,8 +81,6 @@ int   _dl_debug_file      = 2;
 void **_dl_ldso_dsbt = NULL;
 #endif
 
-unsigned long attribute_hidden _dl_skip_args = 0;
-
 const char *_dl_progname = UCLIBC_LDSO;      /* The name of the executable being run */
 #include "dl-startup.c"
 #include "dl-symbols.c"

@@ -23,13 +23,6 @@ __asm__("	.text\n"
 	"	lddpc	r6, .L_GOT\n"
 	".L_RGOT:\n"
 	"	rsub	r6, pc\n"
-	/* Adjust argc and argv according to _dl_skip_args */
-	"	ld.w	r1, r6[_dl_skip_args@got]\n"
-	"	ld.w	r1, r1[0]\n"
-	"	ld.w	r2, sp++\n"
-	"	sub	r2, r1\n"
-	"	add	sp, sp, r1 << 2\n"
-	"	st.w	--sp, r2\n"
 	/* Load the finalizer function */
 	"	ld.w	r12, r6[_dl_fini@got]\n"
 	/* Jump to the user's entry point */

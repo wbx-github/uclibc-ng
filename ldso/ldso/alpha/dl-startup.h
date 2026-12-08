@@ -22,12 +22,7 @@
 
 /* The kernel enters with $sp pointing at argc.  _dl_start returns the
    user entry point; the user's _start takes the finalizer in $0 and,
-   like any alpha function, its own address in $27.
-
-   When ld.so runs as a command, _dl_skip_args words have to come off
-   the front of argv.  The stack pointer has to stay 16-byte aligned, so
-   instead of moving it, store the smaller argc and slide the rest of
-   argv, envp and the auxiliary vector down over the skipped words.  */
+   like any alpha function, its own address in $27.  */
 __asm__(
 "	.text\n"
 "	.globl	_start\n"
@@ -53,38 +48,7 @@ __asm__(
 "	mov	$0, $9\n"
 "	br	$29, 5f\n"
 "5:	ldgp	$29, 0($29)\n"
-"	/* See if we were run as a command with the executable\n"
-"	   file name as an extra leading argument.  */\n"
-"	ldah	$1, _dl_skip_args($29)	!gprelhigh\n"
-"	ldq	$1, _dl_skip_args($1)	!gprellow\n"
-"	beq	$1, 4f\n"
-"	ldq	$2, 0($30)\n"
-"	subq	$2, $1, $2\n"
-"	stq	$2, 0($30)\n"
-"	s8addq	$1, $30, $3\n"
-"	addq	$3, 8, $3\n"
-"	addq	$30, 8, $4\n"
-"	/* argv, up to and including its NULL.  */\n"
-"1:	ldq	$2, 0($3)\n"
-"	addq	$3, 8, $3\n"
-"	stq	$2, 0($4)\n"
-"	addq	$4, 8, $4\n"
-"	bne	$2, 1b\n"
-"	/* envp, up to and including its NULL.  */\n"
-"2:	ldq	$2, 0($3)\n"
-"	addq	$3, 8, $3\n"
-"	stq	$2, 0($4)\n"
-"	addq	$4, 8, $4\n"
-"	bne	$2, 2b\n"
-"	/* auxv, up to and including AT_NULL.  */\n"
-"3:	ldq	$2, 0($3)\n"
-"	ldq	$5, 8($3)\n"
-"	addq	$3, 16, $3\n"
-"	stq	$2, 0($4)\n"
-"	stq	$5, 8($4)\n"
-"	addq	$4, 16, $4\n"
-"	bne	$2, 3b\n"
-"4:	/* Pass our finalizer function to the user in $0.  */\n"
+"	/* Pass our finalizer function to the user in $0.  */\n"
 "	ldah	$0, _dl_fini($29)	!gprelhigh\n"
 "	lda	$0, _dl_fini($0)	!gprellow\n"
 "	/* Jump to the user's entry point.  */\n"

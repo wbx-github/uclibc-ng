@@ -22,12 +22,7 @@
 
 /* The kernel enters with argc at %sp + STACK_BIAS + 16*8, past the
    save area of one register window.  _dl_start returns the user entry
-   point; the user's _start takes our finalizer in %g1.
-
-   When ld.so runs as a command, _dl_skip_args words have to come off
-   the front of argv.  The stack pointer has to stay 16-byte aligned, so
-   instead of moving it, store the smaller argc and slide the rest of
-   argv, envp and the auxiliary vector down over the skipped words.  */
+   point; the user's _start takes our finalizer in %g1.  */
 __asm__(
 "	.text\n"
 "	.globl	_start\n"
@@ -52,40 +47,7 @@ __asm__(
 "	add	%l7, %o7, %l7\n"
 "	/* Save the user entry point address in %l0.  */\n"
 "	mov	%o0, %l0\n"
-"	/* See if we were run as a command with the executable file\n"
-"	   name as an extra leading argument.  */\n"
-"	sethi	%hi(_dl_skip_args), %g5\n"
-"	or	%g5, %lo(_dl_skip_args), %g5\n"
-"	ldx	[%l7 + %g5], %i0\n"
-"	ldx	[%i0], %i0\n"
-"	brz,pt	%i0, 4f\n"
-"	 ldx	[%sp + 2047+22*8], %i5\n"
-"	sub	%i5, %i0, %i5\n"
-"	stx	%i5, [%sp + 2047+22*8]\n"
-"	sllx	%i0, 3, %l6\n"
-"	add	%sp, 2047+23*8, %i1\n"
-"	add	%i1, %l6, %i2\n"
-"	/* argv, up to and including its NULL.  */\n"
-"2:	ldx	[%i2], %i3\n"
-"	add	%i2, 8, %i2\n"
-"	stx	%i3, [%i1]\n"
-"	brnz,pt	%i3, 2b\n"
-"	 add	%i1, 8, %i1\n"
-"	/* envp, up to and including its NULL.  */\n"
-"3:	ldx	[%i2], %i3\n"
-"	add	%i2, 8, %i2\n"
-"	stx	%i3, [%i1]\n"
-"	brnz,pt	%i3, 3b\n"
-"	 add	%i1, 8, %i1\n"
-"	/* auxv, up to and including AT_NULL.  */\n"
-"5:	ldx	[%i2], %i3\n"
-"	ldx	[%i2 + 8], %i4\n"
-"	add	%i2, 16, %i2\n"
-"	stx	%i3, [%i1]\n"
-"	stx	%i4, [%i1 + 8]\n"
-"	brnz,pt	%i3, 5b\n"
-"	 add	%i1, 16, %i1\n"
-"4:	/* Pass our finalizer function to the user in %g1.  */\n"
+"	/* Pass our finalizer function to the user in %g1.  */\n"
 "	sethi	%hi(_dl_fini), %g1\n"
 "	or	%g1, %lo(_dl_fini), %g1\n"
 "	ldx	[%l7 + %g1], %g1\n"

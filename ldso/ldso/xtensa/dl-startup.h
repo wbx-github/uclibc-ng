@@ -108,44 +108,10 @@ __asm__ (
 #else
 #error Unsupported Xtensa ABI
 #endif
-    "	l32i    a7, sp, 0   # load argc\n"
-    "	# Load _dl_skip_args into a4.\n"
-    "	movi    a4, _dl_skip_args\n"
-    "	l32i    a4, a4, 0\n"
-    "	bnez    a4, .Lfixup_stack\n"
-    ".Lfixup_stack_ret:\n"
     "	# Pass finalizer (_dl_fini) in a2 to the user entry point.\n"
     "	movi    a2, _dl_fini\n"
     "	# Jump to user's entry point (_start).\n"
-    "	jx      a3\n"
-    ".Lfixup_stack:\n"
-    "	# argc -= _dl_skip_args (with argc @ sp+0)\n"
-    "	sub     a7, a7, a4\n"
-    "	s32i    a7, sp, 0\n"
-    "	# Shift everything by _dl_skip_args.\n"
-    "	addi    a5, sp, 4   # a5 = destination ptr = argv\n"
-    "	add     a4, a5, a4  # a4 = source ptr = argv + _dl_skip_args\n"
-    "	# Shift argv.\n"
-    "1:	l32i    a6, a4, 0\n"
-    "	addi    a4, a4, 4\n"
-    "	s32i    a6, a5, 0\n"
-    "	addi    a5, a5, 4\n"
-    "	bnez    a6, 1b\n"
-    "	# Shift envp.\n"
-    "2:	l32i    a6, a4, 0\n"
-    "	addi    a4, a4, 4\n"
-    "	s32i    a6, a5, 0\n"
-    "	addi    a5, a5, 4\n"
-    "	bnez    a6, 2b\n"
-    "	# Shift auxiliary table.\n"
-    "3:	l32i    a6, a4, 0\n"
-    "	l32i    a8, a4, 4\n"
-    "	addi    a4, a4, 8\n"
-    "	s32i    a6, a5, 0\n"
-    "	s32i    a8, a5, 4\n"
-    "	addi    a5, a5, 8\n"
-    "	bnez    a6, 3b\n"
-    "	j      .Lfixup_stack_ret");
+    "	jx      a3\n");
 #endif
 #endif /* __FDPIC__ */
 

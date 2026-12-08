@@ -56,11 +56,6 @@ _start:\n\
 	.globl _dl_start_user\n\
 	.type _dl_start_user,@function\n\
 _dl_start_user:\n\
-	l.movhi	r12, gotoffhi(_dl_skip_args)\n\
-	l.ori	r12, r12, gotofflo(_dl_skip_args)\n\
-	l.add	r12, r12, r16\n\
-	l.lwz	r12, 0(r12)\n\
-	l.lwz	r3, 24(r1)\n\
 \n\
 	l.movhi	r9, gotoffhi(_dl_fini)\n\
 	l.ori	r9, r9, gotofflo(_dl_fini)\n\

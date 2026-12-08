@@ -39,11 +39,6 @@
  * We should call _dl_start($sp) (the argument should point to the previously
  * described memory layout).
  *
- * Next we should skip N arguments (N == _dl_skip_args).
- * Those correspond to the arguments which are consumed by the dynamic loader
- * if it is called directly as a program, which is possible when
- * __LDSO_STANDALONE_SUPPORT__ is defined.
- *
  * We eventually end up calling the main executable's _start (from ctr1.S).
  * The address of this _start is returned by _dl_start (in $r0).
  *
@@ -66,15 +61,8 @@ _dl_start_user:						\n\
 	copyd $r5 = $r0					\n\
 	copyd $sp = $r18				\n\
 	;;						\n\
-	ld $r2 = @gotoff(_dl_skip_args)[$r1]		\n\
 	addd $r0 = $r1, @gotoff(_dl_fini) 		\n\
 	;;						\n\
-	lwz $r3 = 0[$sp]				\n\
-	;;						\n\
-	sbfw $r4 = $r2, $r3				\n\
-	addx8d $sp = $r2, $sp				\n\
-	;;						\n\
-	sd 0[$sp] = $r4					\n\
 	icall $r5					\n\
 	;;						\n\
 ");

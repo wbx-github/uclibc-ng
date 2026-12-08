@@ -28,13 +28,6 @@ _dl_start_user:\n\
 	add %l7, %o7, %l7\n\
   /* Save the user entry point address in %l0 */\n\
 	mov %o0, %l0\n\
-  /* See if we were run as a command with the executable file name as an\n\
-	 extra leading argument.  If so, adjust the contents of the stack.  */\n\
-	sethi   %hi(_dl_skip_args), %g2\n\
-	or  %g2, %lo(_dl_skip_args), %g2\n\
-	ld  [%l7+%g2], %i0\n\
-	ld  [%i0], %i0\n\
-	tst %i0\n\
   /* Pass our finalizer function to the user in %g1.  */\n\
 	sethi	%hi(_dl_fini), %g1\n\
 	or	%g1, %lo(_dl_fini), %g1\n\
