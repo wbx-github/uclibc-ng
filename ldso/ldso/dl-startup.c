@@ -187,12 +187,23 @@ DL_START(unsigned long args)
 
 #ifdef __LDSO_PRELINK_SUPPORT__
 	/*
-	 * The `_begin' symbol created by the linker script points to ld.so ELF
-	 * We use it if the kernel is not passing a valid address through the auxvt.
+	 * AT_BASE is 0 when ld.so is run as a program, and when a prelinked
+	 * ld.so got its link address.  The headers at AT_PHDR then belong to
+	 * ld.so or to the program, and only the program has a PT_INTERP.
+	 * ld.so's own headers follow its ELF header.  For the program take
+	 * &_begin, which is still the link-time value where it is loaded from
+	 * the GOT.
 	 */
+	if (!_dl_auxvt_tmp[AT_BASE].a_un.a_val) {
+		ElfW(Phdr) *ph = (ElfW(Phdr) *) _dl_auxvt_tmp[AT_PHDR].a_un.a_val;
+		unsigned long n = _dl_auxvt_tmp[AT_PHNUM].a_un.a_val;
+		ElfW(Addr) base = (ElfW(Addr)) ph - sizeof(ElfW(Ehdr));
 
-	if (!_dl_auxvt_tmp[AT_BASE].a_un.a_val)
-		_dl_auxvt_tmp[AT_BASE].a_un.a_val =  (ElfW(Addr)) &_begin;
+		while (n--)
+			if (ph++->p_type == PT_INTERP)
+				base = (ElfW(Addr)) &_begin;
+		_dl_auxvt_tmp[AT_BASE].a_un.a_val = base;
+	}
 	/* Note: if the dynamic linker itself is prelinked, the load_addr is 0 */
 	DL_INIT_LOADADDR_BOOT(load_addr, elf_machine_load_address());
 #else
