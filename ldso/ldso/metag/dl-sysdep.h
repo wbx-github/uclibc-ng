@@ -67,6 +67,7 @@ elf_machine_load_address(void)
 	__asm__ ("MOV  D1Ar1,A1LbP\n"
 		 "ADDT D1Ar1,D1Ar1,#HI(__dl_start@GOTOFF)\n"
 		 "ADD  D1Ar1,D1Ar1,#LO(__dl_start@GOTOFF)\n"
+		 "MOV  D0Ar2,A1LbP\n"
 		 "ADDT D0Ar2,D0Ar2,#HI(__dl_start_addr@GOTOFF)\n"
 		 "ADD  D0Ar2,D0Ar2,#LO(__dl_start_addr@GOTOFF)\n"
 		 "GETD D0Ar2,[D0Ar2]\n"
