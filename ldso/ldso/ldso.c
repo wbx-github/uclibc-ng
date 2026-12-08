@@ -644,16 +644,9 @@ of this helper program; chances are you did not intend to run this program.\n\
 			_dl_dprintf(2, "can't load '%s'\n", _dl_progname);
 			_dl_exit(16);
 		}
-		/*
-		 * FIXME: it needs to properly handle a PIE executable
-		 * Usually for a main application, loadaddr is computed as difference
-		 * between auxvt entry points and phdr, so if it is not 0, that it is a
-		 * PIE executable. In this case instead we need to set the loadaddr to 0
-		 * because we are actually mapping the ELF for the main application by
-		 * ourselves. So the PIE case must be checked.
-		 */
-
 		app_tpnt->rtld_flags = unlazy | RTLD_GLOBAL;
+		/* Mapped like a library, but it is the program.  */
+		app_tpnt->libtype = elf_executable;
 
 		/*
 		 * This is used by gdb to locate the chain of shared libraries that are
@@ -664,7 +657,13 @@ of this helper program; chances are you did not intend to run this program.\n\
 		for (i = 0; i < app_tpnt->n_phent; i++, ppnt++) {
 			if (ppnt->p_type == PT_DYNAMIC) {
 				dpnt = (ElfW(Dyn) *) DL_RELOC_ADDR(app_tpnt->loadaddr, ppnt->p_vaddr);
-				_dl_parse_dynamic_info(dpnt, app_tpnt->dynamic_info, debug_addr, app_tpnt->loadaddr);
+				/* Only DT_DEBUG: parsing again would undo what
+				   INIT_GOT relocated when PROG was loaded.  */
+#ifndef __mips__
+				for (; dpnt->d_tag != DT_NULL; dpnt++)
+					if (dpnt->d_tag == DT_DEBUG)
+						dpnt->d_un.d_val = (unsigned long) debug_addr;
+#endif
 			}
 		}
 

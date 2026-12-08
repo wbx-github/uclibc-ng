@@ -921,7 +921,7 @@ struct elf_resolve *_dl_load_elf_shared_library(unsigned int rflags,
 	tpnt->n_phent = epnt->e_phnum;
 	tpnt->rtld_flags = rflags | rtld_flags;
 #ifdef __LDSO_STANDALONE_SUPPORT__
-	tpnt->l_entry = epnt->e_entry;
+	tpnt->l_entry = (ElfW(Addr)) DL_RELOC_ADDR(lib_loadaddr, epnt->e_entry);
 #endif
 
 #if defined(USE_TLS) && USE_TLS
