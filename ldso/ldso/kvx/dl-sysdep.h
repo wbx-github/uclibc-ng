@@ -81,8 +81,11 @@ elf_machine_load_address (void)
     _DYNAMIC sysmbol is used here as its link-time address stored in
     the special unrelocated first GOT entry.  */
 
-    extern ElfW(Dyn) _DYNAMIC[] attribute_hidden;
-    return (ElfW(Addr)) &_DYNAMIC - elf_machine_dynamic ();
+    /* &_DYNAMIC in C goes through the GOT, which is not relocated yet.  */
+    ElfW(Addr) dyn;
+    __asm__("pcrel %0 = @pcrel(_DYNAMIC)\n"
+	";;\n" : "=r"(dyn));
+    return dyn - elf_machine_dynamic ();
 }
 
 static __always_inline void
