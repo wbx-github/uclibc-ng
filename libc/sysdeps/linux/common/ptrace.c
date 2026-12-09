@@ -29,8 +29,16 @@ ptrace (enum __ptrace_request request, ...)
   data = va_arg (ap, void *);
   va_end (ap);
 
+#ifdef __alpha__
+  /* alpha returns the PTRACE_PEEK* word as the result, DATA is unused.  */
+  if (request > 0 && request < 4) {
+      __set_errno(0);
+      return __syscall_ptrace(request, pid, addr, data);
+  }
+#else
   if (request > 0 && request < 4)
     data = &ret;
+#endif
 
   res = __syscall_ptrace(request, pid, addr, data);
   if (res >= 0 && request > 0 && request < 4) {
