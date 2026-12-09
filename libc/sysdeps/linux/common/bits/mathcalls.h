@@ -231,14 +231,14 @@ __MATHDECL_PRIV (int,finite,, (_Mdouble_ __value), (__const__))
 _Mdouble_END_NAMESPACE
 
 #ifdef __USE_MISC
-#if 0
+/* isinf conflicts with C++11, isinff and isinfl do not.  */
+# if !defined __cplusplus || __cplusplus < 201103L \
+     || !defined __MATH_DECLARING_DOUBLE
 /* Return 0 if VALUE is finite or NaN, +1 if it
    is +Infinity, -1 if it is -Infinity.  */
-__MATHDECL_PRIV (int,isinf,, (_Mdouble_ __value), (__const__))
+__MATHDECL_1 (int,isinf,, (_Mdouble_ __value)) __attribute__ ((__const__));
+# endif
 
-/* Return nonzero if VALUE is finite and not NaN.  */
-__MATHDECL_PRIV (int,finite,, (_Mdouble_ __value), (__const__))
-#endif
 /* Return the remainder of X/Y.  */
 __MATHCALL (drem,, (_Mdouble_ __x, _Mdouble_ __y))
 

@@ -100,7 +100,9 @@ __BEGIN_DECLS
 #define __MATH_PRECNAME(name,r)  __CONCAT(name,r)
 #define _Mdouble_BEGIN_NAMESPACE __BEGIN_NAMESPACE_STD
 #define _Mdouble_END_NAMESPACE   __END_NAMESPACE_STD
+#define __MATH_DECLARING_DOUBLE
 #include <bits/mathcalls.h>
+#undef __MATH_DECLARING_DOUBLE
 #undef	_Mdouble_
 #undef _Mdouble_BEGIN_NAMESPACE
 #undef _Mdouble_END_NAMESPACE
