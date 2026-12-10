@@ -305,6 +305,17 @@ extern int __pthread_nonstandard_stacks;
 
 extern int __pthread_manager_request;
 
+/* The plain system calls, for the library's own use: the public names
+   are the cancellation wrappers in wrapsyscall.c, and pthread_create,
+   sem_post and the like must not become cancellation points.  */
+struct timespec;
+extern ssize_t __libc_read (int __fd, void *__buf, size_t __n);
+extern ssize_t __libc_write (int __fd, const void *__buf, size_t __n);
+extern int __libc_close (int __fd);
+extern __pid_t __libc_waitpid (__pid_t __pid, int *__stat_loc, int __options);
+extern int __libc_nanosleep (const struct timespec *__req,
+			     struct timespec *__rem);
+
 /* Other end of the pipe for sending requests to the thread manager. */
 
 extern int __pthread_manager_reader;

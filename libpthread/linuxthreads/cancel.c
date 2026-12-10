@@ -200,10 +200,8 @@ void __pthread_perform_cleanup(char *currentframe)
     }
 }
 
-#ifndef __PIC__
 /* We need a hook to force the cancellation wrappers to be linked in when
    static libpthread is used.  */
-extern const char __pthread_provide_wrappers;
-static const char *const __pthread_require_wrappers =
+extern const char __pthread_provide_wrappers attribute_hidden;
+static const char *const __pthread_require_wrappers __attribute_used__ =
   &__pthread_provide_wrappers;
-#endif

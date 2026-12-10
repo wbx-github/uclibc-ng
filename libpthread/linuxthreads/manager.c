@@ -155,7 +155,7 @@ int attribute_noreturn __pthread_manager(void *arg)
   /* Raise our priority to match that of main thread */
   __pthread_manager_adjust_prio(__pthread_main_thread->p_priority);
   /* Synchronize debugging of the thread manager */
-  n = TEMP_FAILURE_RETRY(read(reqfd, (char *)&request,
+  n = TEMP_FAILURE_RETRY(__libc_read(reqfd, (char *)&request,
 				     sizeof(request)));
 #ifndef USE_SELECT
   ufd.fd = reqfd;
@@ -193,7 +193,7 @@ int attribute_noreturn __pthread_manager(void *arg)
     {
 
       PDEBUG("before read\n");
-      n = read(reqfd, (char *)&request, sizeof(request));
+      n = __libc_read(reqfd, (char *)&request, sizeof(request));
       PDEBUG("after read, n=%d\n", n);
       switch(request.req_kind) {
       case REQ_CREATE:
@@ -310,7 +310,7 @@ pthread_start_thread(void *arg)
   if (__pthread_threads_debug && __pthread_sig_debug > 0) {
     request.req_thread = self;
     request.req_kind = REQ_DEBUG;
-    TEMP_FAILURE_RETRY(write(__pthread_manager_request,
+    TEMP_FAILURE_RETRY(__libc_write(__pthread_manager_request,
 		(char *) &request, sizeof(request)));
     suspend(self);
   }
@@ -835,7 +835,7 @@ static void pthread_reap_children(void)
   int status;
   PDEBUG("\n");
 
-  while ((pid = waitpid(-1, &status, WNOHANG | __WCLONE)) > 0) {
+  while ((pid = __libc_waitpid(-1, &status, WNOHANG | __WCLONE)) > 0) {
     pthread_exited(pid);
     if (WIFSIGNALED(status)) {
       /* If a thread died due to a signal, send the same signal to
@@ -910,7 +910,7 @@ static void pthread_handle_exit(pthread_descr issuing_thread, int exitcode)
   for (th = issuing_thread->p_nextlive;
        th != issuing_thread;
        th = th->p_nextlive) {
-    waitpid(th->p_pid, NULL, __WCLONE);
+    __libc_waitpid(th->p_pid, NULL, __WCLONE);
   }
   restart(issuing_thread);
   _exit(0);
@@ -934,7 +934,7 @@ void __pthread_manager_sighandler(int sig attribute_unused)
 	struct pthread_request request;
 	request.req_thread = 0;
 	request.req_kind = REQ_KICK;
-	TEMP_FAILURE_RETRY(write(__pthread_manager_request,
+	TEMP_FAILURE_RETRY(__libc_write(__pthread_manager_request,
 		    (char *) &request, sizeof(request)));
     }
 }

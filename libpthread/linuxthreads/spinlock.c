@@ -719,7 +719,7 @@ static void __pthread_acquire(int * spinlock)
     } else {
       tm.tv_sec = 0;
       tm.tv_nsec = SPIN_SLEEP_DURATION;
-      nanosleep(&tm, NULL);
+      __libc_nanosleep(&tm, NULL);
       cnt = 0;
     }
   }
