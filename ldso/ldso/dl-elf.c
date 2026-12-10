@@ -172,7 +172,8 @@ search_for_named_library(const char *name, unsigned int rflags, const char *path
 				continue;
 			for (olen = _dl_strlen(origin) - 1; olen >= 0 && origin[olen] != '/'; olen--)
 				;
-			if (olen <= 0)
+			/* olen 0 is an object in "/" itself.  */
+			if (olen < 0)
 				continue;
 			_dl_memcpy(&mylibname[0], origin, olen);
 			_dl_memcpy(&mylibname[olen], p + 7, plen - 7);
@@ -206,6 +207,16 @@ static __always_inline int dl_is_program(struct elf_resolve *tpnt)
 		return 1;
 #endif
 	return tpnt->libtype == elf_executable;
+}
+
+/* The name $ORIGIN takes for the program's own paths.  Without /proc it
+   is argv[0], which may be relative and then means nothing after a
+   chdir, so only an absolute one counts.  */
+static __always_inline const char *dl_exe_origin(void)
+{
+	const char *name = _dl_loaded_modules->libname;
+
+	return name[0] == '/' ? name : NULL;
 }
 
 /* _dl_fini sets FINI_FUNCS_CALLED too, on a module that stays: only
@@ -330,12 +341,13 @@ static struct elf_resolve *load_shared_library(unsigned int rflags, struct dyn_e
         /*
          * Try the DT_RPATH of the executable itself.
          */
-        if (_dl_loaded_modules) {
+        if (_dl_loaded_modules && dl_is_program(_dl_loaded_modules)) {
             pnt = (char *) _dl_loaded_modules->dynamic_info[DT_RPATH];
             if (pnt) {
                     pnt += (unsigned long) _dl_loaded_modules->dynamic_info[DT_STRTAB];
                     _dl_if_debug_dprint("\tsearching exe's RPATH='%s'\n", pnt);
-                    if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt, NULL)) != NULL)
+                    if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt,
+                                                          dl_exe_origin())) != NULL)
                             return tpnt1;
             }
         }
@@ -417,19 +429,21 @@ static struct elf_resolve *load_shared_library(unsigned int rflags, struct dyn_e
 	 * abusing this bug^Wrelaxed, user-friendly behaviour.
 	 */
 
-    if (_dl_loaded_modules) {
+    if (_dl_loaded_modules && dl_is_program(_dl_loaded_modules)) {
         pnt = (char *) _dl_loaded_modules->dynamic_info[DT_RUNPATH];
         if (pnt) {
             pnt += (unsigned long) _dl_loaded_modules->dynamic_info[DT_STRTAB];
             _dl_if_debug_dprint("\tsearching exe's RUNPATH='%s'\n", pnt);
-            if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt, NULL)) != NULL)
+            if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt,
+                                                  dl_exe_origin())) != NULL)
                 return tpnt1;
         }
         pnt = (char *) _dl_loaded_modules->dynamic_info[DT_RPATH];
         if (pnt) {
             pnt += (unsigned long) _dl_loaded_modules->dynamic_info[DT_STRTAB];
             _dl_if_debug_dprint("\tsearching exe's RPATH='%s'\n", pnt);
-            if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt, NULL)) != NULL)
+            if ((tpnt1 = search_for_named_library(libname, rflags, pnt, rpnt,
+                                                  dl_exe_origin())) != NULL)
                 return tpnt1;
         }
     }
