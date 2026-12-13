@@ -30,8 +30,10 @@
 
 #include "ldso.h"
 
-#if defined(__SH_FDPIC__) || defined(__ia64__)
-/* The array holds function pointers already.  */
+#if defined(__SH_FDPIC__) || defined(__BFIN_FDPIC__) || defined(__ia64__)
+/* The array holds function pointers already.  On Blackfin FDPIC, as on
+   SH FDPIC, each entry is the address of a function descriptor, not an
+   entry point, so it must not be wrapped in a new descriptor.  */
 # define DL_CALL_ARRAY_FUNC(FN, LOADADDR) ((FN)())
 #else
 # define DL_CALL_ARRAY_FUNC(FN, LOADADDR) \

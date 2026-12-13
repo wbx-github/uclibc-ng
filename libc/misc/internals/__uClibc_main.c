@@ -51,7 +51,10 @@
 int _pe_secure = 0;
 libc_hidden_data_def(_pe_secure)
 
-#if !defined(SHARED) && defined(__FDPIC__)
+/* fdpic_init_array_jump() is for FDPIC ABIs whose init/fini arrays hold
+   entry points (ARM).  Blackfin FDPIC stores function descriptor
+   addresses there, so those entries are called directly.  */
+#if !defined(SHARED) && defined(__FDPIC__) && !defined(__BFIN_FDPIC__)
 struct funcdesc_value
 {
 	void *entry_point;
@@ -371,7 +374,7 @@ void __uClibc_fini(void)
 # elif !defined (__UCLIBC_FORMAT_SHARED_FLAT__)
     size_t i = __fini_array_end - __fini_array_start;
     while (i-- > 0)
-#if !defined(SHARED) && defined(__FDPIC__)
+#if !defined(SHARED) && defined(__FDPIC__) && !defined(__BFIN_FDPIC__)
 	fdpic_init_array_jump(__fini_array_start[i]);
 #else
 	(*__fini_array_start [i]) ();
@@ -491,7 +494,7 @@ void __uClibc_main(int (*main)(int, char **, char **), int argc,
 	const size_t size = __preinit_array_end - __preinit_array_start;
 	size_t i;
 	for (i = 0; i < size; i++)
-#if !defined(SHARED) && defined(__FDPIC__)
+#if !defined(SHARED) && defined(__FDPIC__) && !defined(__BFIN_FDPIC__)
 	    fdpic_init_array_jump(__preinit_array_start[i]);
 #else
 	    (*__preinit_array_start [i]) ();
@@ -511,7 +514,7 @@ void __uClibc_main(int (*main)(int, char **, char **), int argc,
 	const size_t size = __init_array_end - __init_array_start;
 	size_t i;
 	for (i = 0; i < size; i++)
-#if !defined(SHARED) && defined(__FDPIC__)
+#if !defined(SHARED) && defined(__FDPIC__) && !defined(__BFIN_FDPIC__)
 	    fdpic_init_array_jump(__init_array_start[i]);
 #else
 	    (*__init_array_start [i]) ();
