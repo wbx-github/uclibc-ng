@@ -26,7 +26,10 @@
 /* The locking here is very inexpensive, even for inlining.  */
 #define _IO_lock_inexpensive	1
 
-typedef struct { int lock; int cnt; void *owner; } _IO_lock_t;
+#ifndef __LOCK_ALIGNMENT
+# define __LOCK_ALIGNMENT
+#endif
+typedef struct { int lock __LOCK_ALIGNMENT; int cnt; void *owner; } _IO_lock_t;
 
 #define _IO_lock_initializer { LLL_LOCK_INITIALIZER, 0, NULL }
 
