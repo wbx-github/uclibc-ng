@@ -55,6 +55,9 @@ typedef struct
 	gregset_t gregs;
 	fpregset_t fpregs;
 	vrregset_t vrregs __attribute__((__aligned__(16)));
+	/* Low halves of VSR0-31; only a 64-bit kernel on a CPU with VSX
+	   fills them for a 32-bit process.  */
+	double vsregs[32] __attribute__((__aligned__(16)));
 } mcontext_t;
 
 /* Userlevel context.  */
@@ -92,6 +95,8 @@ typedef struct ucontext
       mcontext_t *uc_regs;
     } uc_mcontext;
     sigset_t    uc_sigmask;
+    /* The kernel keeps room for glibc's 1024-bit sigset_t here.  */
+    char __glibc_reserved[1024 / 8 - sizeof (sigset_t)];
     char uc_reg_space[sizeof(mcontext_t) + 12];  /* last for extensibility */
   } ucontext_t;
 

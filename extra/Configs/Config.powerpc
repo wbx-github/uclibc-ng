@@ -13,6 +13,7 @@ config FORCE_OPTIONS_FOR_ARCH
 	select ARCH_BIG_ENDIAN
 	select ARCH_HAS_MMU
 	select ARCH_HAS_DEPRECATED_SYSCALLS
+	select ARCH_HAS_UCONTEXT
 
 choice
 	prompt "Target Processor Type"
