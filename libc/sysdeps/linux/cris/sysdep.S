@@ -49,7 +49,7 @@ ENTRY (__syscall_error)
 	move.d	r10,[r9]
 # else /* not __PIC__ */
 	lapc	C_SYMBOL_NAME(errno),acr
-	move.d	r10,[r9]
+	move.d	r10,[acr]
 # endif /* not __PIC__ */
 #else /* not __arch_v32 */
 # ifdef __PIC__
