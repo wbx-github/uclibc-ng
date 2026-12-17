@@ -650,8 +650,8 @@ config UCLIBC_HAS_THREADS_NATIVE
 		   !TARGET_avr32 && \
 		   !TARGET_bfin && \
 		   !TARGET_c6x && \
-		   !TARGET_cris && \
 		   !TARGET_h8300 && \
+		   !(TARGET_cris && HAVE_SHARED) && \
 		   !(TARGET_frv && HAVE_SHARED) && \
 		   (ARCH_USE_MMU || TARGET_arm || TARGET_frv || TARGET_xtensa || TARGET_riscv32)
 	help
