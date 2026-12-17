@@ -41,6 +41,16 @@
 #define MEMCPY_BY_BLOCK_THRESHOLD (44 * 2)
 #endif
 
+/* With TLS, v10 keeps the thread pointer in r6, which a signal handler
+   may read at any time: move the blocks through r0-r5 only.  */
+#if defined __UCLIBC_HAS_TLS__ && !defined __arch_v32
+# define MOVEM_LAST "r5"
+# define MOVEM_SIZE "24"
+#else
+# define MOVEM_LAST "r10"
+# define MOVEM_SIZE "44"
+#endif
+
 /* No name ambiguities in this file.  */
 __asm__ (".syntax no_register_prefix");
 
@@ -101,8 +111,8 @@ memcpy(void *pdst, const void *psrc, size_t pn)
                                                                         \n\
          ;; Save the registers we'll use in the movem process           \n\
          ;; on the stack.                                               \n\
-         subq   11*4,sp                                                 \n\
-         movem  r10,[sp]                                                \n\
+         subq   " MOVEM_SIZE ",sp                                       \n\
+         movem  " MOVEM_LAST ",[sp]                                     \n\
                                                                         \n\
          ;; Now we've got this:                                         \n\
          ;; r11 - src                                                   \n\
@@ -110,7 +120,7 @@ memcpy(void *pdst, const void *psrc, size_t pn)
          ;; r12 - n                                                     \n\
                                                                         \n\
          ;; Update n for the first loop.                                \n\
-         subq    44,r12                                                 \n\
+         subq    " MOVEM_SIZE ",r12                                     \n\
 0:                                                                      \n\
 "
 #ifdef __arch_common_v10_v32
@@ -118,16 +128,16 @@ memcpy(void *pdst, const void *psrc, size_t pn)
             assume the branch below has an 8-bit offset.  */
 "        setf\n"
 #endif
-"        movem  [r11+],r10                                              \n\
-         subq   44,r12                                                  \n\
+"        movem  [r11+]," MOVEM_LAST "                                   \n\
+         subq   " MOVEM_SIZE ",r12                                      \n\
          bge     0b                                                     \n\
-         movem  r10,[r13+]                                              \n\
+         movem  " MOVEM_LAST ",[r13+]                                   \n\
                                                                         \n\
          ;; Compensate for last loop underflowing n.                    \n\
-         addq   44,r12                                                  \n\
+         addq   " MOVEM_SIZE ",r12                                      \n\
                                                                         \n\
          ;; Restore registers from stack.                               \n\
-         movem [sp+],r10"
+         movem [sp+]," MOVEM_LAST
 
          /* Outputs.  */
          : "=r" (dst), "=r" (src), "=r" (n)

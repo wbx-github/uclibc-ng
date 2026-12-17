@@ -43,6 +43,21 @@
 
 #define MEMSET_BY_BLOCK_THRESHOLD (1 * 48)
 
+/* With TLS, v10 keeps the thread pointer in r6, which a signal handler
+   may read at any time: set the blocks through r0-r5 only.  */
+#if defined __UCLIBC_HAS_TLS__ && !defined __arch_v32
+# define MEMSET_KEEP_R6 1
+# define MOVEM_SAVE "r5"
+# define MOVEM_SAVE_SIZE "6*4"
+# define MOVEM_LAST "r5"
+# define MOVEM_SIZE "6*4"
+#else
+# define MOVEM_SAVE "r10"
+# define MOVEM_SAVE_SIZE "11*4"
+# define MOVEM_LAST "r11"
+# define MOVEM_SIZE "12*4"
+#endif
+
 /* No name ambiguities in this file.  */
 __asm__ (".syntax no_register_prefix");
 
@@ -110,8 +125,8 @@ void *memset(void *pdst, int c, unsigned int plen)
            ;; Save the registers we'll clobber in the movem process     \n\
            ;; on the stack.  Don't mention them to gcc, it will only be \n\
            ;; upset.                                                    \n\
-           subq    11*4,sp                                              \n\
-           movem   r10,[sp]                                             \n\
+           subq    " MOVEM_SAVE_SIZE ",sp                               \n\
+           movem   " MOVEM_SAVE ",[sp]                                  \n\
                                                                         \n\
            move.d  r11,r0                                               \n\
            move.d  r11,r1                                               \n\
@@ -119,18 +134,22 @@ void *memset(void *pdst, int c, unsigned int plen)
            move.d  r11,r3                                               \n\
            move.d  r11,r4                                               \n\
            move.d  r11,r5                                               \n\
-           move.d  r11,r6                                               \n\
+"
+#ifndef MEMSET_KEEP_R6
+"          move.d  r11,r6                                               \n\
            move.d  r11,r7                                               \n\
            move.d  r11,r8                                               \n\
            move.d  r11,r9                                               \n\
            move.d  r11,r10                                              \n\
-                                                                        \n\
+"
+#endif
+"                                                                       \n\
            ;; Now we've got this:                                       \n\
            ;; r13 - dst                                                 \n\
            ;; r12 - n                                                   \n\
                                                                         \n\
            ;; Update n for the first loop                               \n\
-           subq    12*4,r12                                             \n\
+           subq    " MOVEM_SIZE ",r12                                   \n\
 0:                                                                      \n\
 "
 #ifdef __arch_common_v10_v32
@@ -138,15 +157,15 @@ void *memset(void *pdst, int c, unsigned int plen)
               assume the branch below has an 8-bit offset.  */
 "          setf\n"
 #endif
-"          subq   12*4,r12                                              \n\
+"          subq   " MOVEM_SIZE ",r12                                    \n\
            bge     0b                                                   \n\
-           movem        r11,[r13+]                                      \n\
+           movem   " MOVEM_LAST ",[r13+]                                \n\
                                                                         \n\
            ;; Compensate for last loop underflowing n.                  \n\
-           addq   12*4,r12                                              \n\
+           addq   " MOVEM_SIZE ",r12                                    \n\
                                                                         \n\
            ;; Restore registers from stack.                             \n\
-           movem [sp+],r10"
+           movem [sp+]," MOVEM_SAVE
 
            /* Outputs.  */
            : "=r" (dst), "=r" (n)
