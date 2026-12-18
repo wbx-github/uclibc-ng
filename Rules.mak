@@ -543,6 +543,19 @@ ifeq ($(TARGET_ARCH),xtensa)
 	CPU_CFLAGS-$(UCLIBC_FORMAT_FDPIC_ELF) += -mfdpic
 endif
 
+ifeq ($(TARGET_ARCH),ubicom32)
+	CPU_CFLAGS-$(CONFIG_UBICOM32_V3) += -march=ubicom32v3
+	CPU_CFLAGS-$(CONFIG_UBICOM32_V4) += -march=ubicom32v4
+	CPU_CFLAGS-$(CONFIG_UBICOM32_V5) += -march=ubicom32v5
+ifeq ($(UCLIBC_FORMAT_FDPIC_ELF),y)
+	CPU_CFLAGS-y += -mfdpic
+	CPU_LDFLAGS-y += -Wl,-melf32ubicom32fdpic
+else
+	CPU_CFLAGS-y += -mno-fdpic
+endif
+	CPU_LDFLAGS-y += $(CPU_CFLAGS)
+endif
+
 $(eval $(call check-gcc-var,$(PIEFLAG_NAME)))
 PIEFLAG := $(CFLAG_$(PIEFLAG_NAME))
 ifeq ($(PIEFLAG),)

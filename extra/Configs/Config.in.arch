@@ -7,7 +7,7 @@
 #
 # Binary format
 #
-if !ARCH_USE_MMU
+if !ARCH_USE_MMU || TARGET_ubicom32
 choice
 	prompt "Target File Format"
 config UCLIBC_FORMAT_ELF
@@ -20,7 +20,7 @@ config UCLIBC_FORMAT_ELF
 	select HAVE_LDSO
 config UCLIBC_FORMAT_FDPIC_ELF
 	bool "FDPIC ELF"
-	depends on !ARCH_USE_MMU && (TARGET_bfin || TARGET_frv || TARGET_arm || TARGET_xtensa || TARGET_sh)
+	depends on (!ARCH_USE_MMU && (TARGET_bfin || TARGET_frv || TARGET_arm || TARGET_xtensa || TARGET_sh)) || TARGET_ubicom32
 	select DOPIC
 config UCLIBC_FORMAT_DSBT_ELF
 	bool "DBST ELF"
@@ -36,7 +36,7 @@ config UCLIBC_FORMAT_FLAT_SEP_DATA
 	select ARCH_HAS_NO_LDSO
 endchoice
 endif
-if ARCH_USE_MMU
+if ARCH_USE_MMU && !TARGET_ubicom32
 comment "Using ELF file format"
 endif
 

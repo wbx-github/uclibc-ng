@@ -1,0 +1,35 @@
+#
+# For a description of the syntax of this configuration file,
+# see extra/config/Kconfig-language.txt
+#
+
+config TARGET_ARCH
+	string
+	default "ubicom32"
+
+config FORCE_OPTIONS_FOR_ARCH
+	bool
+	default y
+	select ARCH_BIG_ENDIAN
+	select ARCH_HAS_DEPRECATED_SYSCALLS
+
+choice
+	prompt "Target Processor Architecture"
+	default CONFIG_UBICOM32_V5
+	help
+	  This selects the instruction set architecture of your Ubicom32 CPU.
+	  IP5K uses v3, IP7K uses v4 (both without MMU), IP8K uses v5 (MMU).
+
+config CONFIG_UBICOM32_V3
+	bool "ISA v3 (IP5K)"
+	select ARCH_HAS_NO_MMU
+
+config CONFIG_UBICOM32_V4
+	bool "ISA v4 (IP7K)"
+	select ARCH_HAS_NO_MMU
+
+config CONFIG_UBICOM32_V5
+	bool "ISA v5 (IP8K)"
+	select ARCH_HAS_MMU
+
+endchoice

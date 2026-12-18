@@ -47,6 +47,7 @@ choice
 	default TARGET_sparc if DESIRED_TARGET_ARCH = "sparc"
 	default TARGET_sparc64 if DESIRED_TARGET_ARCH = "sparc64"
 	default TARGET_tile if DESIRED_TARGET_ARCH = "tile"
+	default TARGET_ubicom32 if DESIRED_TARGET_ARCH = "ubicom32"
 	default TARGET_v850 if DESIRED_TARGET_ARCH = "v850"
 	default TARGET_x86_64 if DESIRED_TARGET_ARCH = "x86_64"
 	default TARGET_xtensa if DESIRED_TARGET_ARCH = "xtensa"
@@ -155,6 +156,9 @@ config TARGET_sparc64
 
 config TARGET_tile
 	bool "tile"
+
+config TARGET_ubicom32
+	bool "ubicom32"
 
 config TARGET_v850
 	bool "v850"
@@ -316,6 +320,10 @@ endif
 
 if TARGET_tile
 source "extra/Configs/Config.tile"
+endif
+
+if TARGET_ubicom32
+source "extra/Configs/Config.ubicom32"
 endif
 
 if TARGET_v850

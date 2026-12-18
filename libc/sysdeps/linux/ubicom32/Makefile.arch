@@ -1,0 +1,11 @@
+# Makefile for uClibc
+#
+# Copyright (C) 2000-2006 Erik Andersen <andersen@uclibc.org>
+#
+# Licensed under the LGPL v2.1, see the file COPYING.LIB in this tarball.
+#
+
+CSRC-y := syscall.c __syscall_error.c
+CSRC-$(ARCH_USE_MMU) += brk.c
+
+SSRC-y := clone.S setjmp.S vfork.S

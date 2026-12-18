@@ -169,6 +169,11 @@
 #define ELFCLASSM    ELFCLASS32
 #endif
 
+#if defined(__ubicom32__)
+#define MATCH_MACHINE(x) (x == EM_UBICOM32)
+#define ELFCLASSM	ELFCLASS32
+#endif
+
 #if defined(__x86_64__)
 #define MATCH_MACHINE(x) (x == EM_X86_64)
 #define ELFCLASSM	ELFCLASS64
