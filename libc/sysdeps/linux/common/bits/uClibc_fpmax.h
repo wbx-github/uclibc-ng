@@ -121,8 +121,12 @@ static __inline__ int __fpmax_isinf(__fpmax_t x)
 		&& (u.w.hi & 0x7fffffff) == 0 && u.w.lo == 0;
 }
 #define __FPMAX_ZERO_OR_INF_CHECK(x)  ((x) == 0 || __fpmax_isinf(x))
-#else
+#elif __GNUC_PREREQ (4,3)
 #define __FPMAX_ZERO_OR_INF_CHECK(x)  ((x) == 0 || __builtin_isinf(x))
+#else
+/* Older gcc calls isinf, which is in libm; compare as later gcc do.  */
+#define __FPMAX_ZERO_OR_INF_CHECK(x) \
+	((x) == 0 || (x) > FPMAX_MAX || (x) < -FPMAX_MAX)
 #endif
 
 #endif /* __UCLIBC_HAS_FLOATS__ */
