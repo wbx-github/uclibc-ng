@@ -285,15 +285,14 @@ enum
 # endif
 
 /* Return nonzero value if sign of X is negative.  */
-# ifdef __NO_LONG_DOUBLE_MATH
-#  define signbit(x) \
-     (sizeof (x) == sizeof (float) ? __signbitf (x) : __signbit (x))
+# if __GNUC_PREREQ (6,0)
+#  define signbit(x) __builtin_signbit (x)
 # else
 #  define signbit(x) \
      (sizeof (x) == sizeof (float)					      \
-      ? __signbitf (x)							      \
+      ? __builtin_signbitf (x)						      \
       : sizeof (x) == sizeof (double)					      \
-      ? __signbit (x) : __signbitl (x))
+      ? __builtin_signbit (x) : __builtin_signbitl (x))
 # endif
 
 /* Return nonzero value if X is not +-Inf or NaN.  */
