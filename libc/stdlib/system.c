@@ -89,8 +89,8 @@ libc_hidden_proto(waitpid)
 #elif defined __sparc__
 # define FORK() \
   INLINE_CLONE_SYSCALL (CLONE_PARENT_SETTID | SIGCHLD, 0, &pid, NULL, NULL)
-#elif defined __s390__
-/* s390 uses CLONE_BACKWARDS2: the stack pointer comes first.  */
+#elif defined __s390__ || __CRIS__
+/* s390/cris uses CLONE_BACKWARDS2: the stack pointer comes first.  */
 # define FORK() \
   INLINE_SYSCALL (clone, 3, 0, CLONE_PARENT_SETTID | SIGCHLD, &pid)
 #elif defined __microblaze__
