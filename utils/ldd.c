@@ -97,6 +97,15 @@
 #define ELFCLASSM	ELFCLASS64
 #endif
 
+#if defined(__loongarch__)
+#define MATCH_MACHINE(x) (x == EM_LOONGARCH)
+#if defined(__loongarch64)
+#define ELFCLASSM	ELFCLASS64
+#else
+#define ELFCLASSM	ELFCLASS32
+#endif
+#endif
+
 #if defined(__mc68000__)
 #define MATCH_MACHINE(x) (x == EM_68K)
 #define ELFCLASSM	ELFCLASS32
