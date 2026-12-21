@@ -148,17 +148,20 @@ __dl_addr_in_loadaddr(void *p, struct elf32_fdpic_loadaddr loadaddr)
 }
 
 static int
-hash_pointer(void *p)
+hash_funcdesc(void *p)
 {
-	return (int) ((long)p >> 3);
+	struct funcdesc_value *fd = p;
+
+	return (int) ((long)fd->entry_point >> 3);
 }
 
 static int
-eq_pointer(void *p, void *q)
+eq_funcdesc(void *p, void *q)
 {
 	struct funcdesc_value *entry = p;
+	struct funcdesc_value *key = q;
 
-	return entry->entry_point == q;
+	return entry->entry_point == key->entry_point;
 }
 
 static __always_inline void *
@@ -167,6 +170,7 @@ _dl_funcdesc_for (void *entry_point, void *got_value)
 	struct elf_resolve *tpnt = ((void**)got_value)[2];
 	struct funcdesc_ht *ht = tpnt->funcdesc_ht;
 	struct funcdesc_value **entry;
+	struct funcdesc_value key;
 
 	_dl_assert(got_value == tpnt->loadaddr.got_value);
 
@@ -177,7 +181,9 @@ _dl_funcdesc_for (void *entry_point, void *got_value)
 		tpnt->funcdesc_ht = ht;
 	}
 
-	entry = (struct funcdesc_value **)htab_find_slot(ht, entry_point, 1, hash_pointer, eq_pointer);
+	key.entry_point = entry_point;
+	key.got_value = got_value;
+	entry = (struct funcdesc_value **)htab_find_slot(ht, &key, 1, hash_funcdesc, eq_funcdesc);
 
 	if (entry == NULL)
 		_dl_exit(1);
@@ -216,8 +222,8 @@ _dl_lookup_address(void const *address)
 		if (fd->got_value != rpnt->loadaddr.got_value)
 			continue;
 
-		address = htab_find_slot(rpnt->funcdesc_ht, (void *)fd->entry_point, 0,
-				hash_pointer, eq_pointer);
+		address = htab_find_slot(rpnt->funcdesc_ht, (void *)fd, 0,
+				hash_funcdesc, eq_funcdesc);
 
 		if (address && *(struct funcdesc_value *const*)address == fd) {
 			address = (*(struct funcdesc_value *const*)address)->entry_point;
