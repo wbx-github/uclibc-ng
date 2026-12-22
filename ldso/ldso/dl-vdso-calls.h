@@ -17,8 +17,8 @@ typedef int (*clock_gettime_func)(clockid_t clock_id, struct timespec *tp);
 
 extern int __libc_clock_gettime(clockid_t clock_id, struct timespec *tp);
 
-static int __attribute__ ((used)) __generic_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp);
-static int __attribute__ ((used)) __generic_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp)
+static __always_inline int __generic_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp);
+static __always_inline int __generic_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp)
 {
     void *impl = NULL;
 #if defined(__UCLIBC_USE_TIME64__)
@@ -55,7 +55,7 @@ static int __attribute__ ((used)) __generic_vdso_clock_gettime(clockid_t clock_i
 #endif
 }
 
-static int __attribute__ ((used)) __generic_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz)
+static __always_inline int __generic_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz)
 {
     struct timespec ts;
     int __res = __generic_vdso_clock_gettime(CLOCK_REALTIME, &ts);

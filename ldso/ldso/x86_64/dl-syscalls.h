@@ -7,14 +7,14 @@
 
 #include "../dl-vdso-calls.h"
 
-static int __attribute__ ((used)) __x86_64_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp);
-static int __attribute__ ((used)) __x86_64_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp)
+static __always_inline int __x86_64_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp);
+static __always_inline int __x86_64_vdso_clock_gettime(clockid_t clock_id, struct timespec *tp)
 {
     return __generic_vdso_clock_gettime(clock_id, tp);
 }
 
-static int __attribute__ ((used)) __x86_64_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz);
-static int __attribute__ ((used)) __x86_64_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz)
+static __always_inline int __x86_64_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz);
+static __always_inline int __x86_64_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz)
 {
     return __generic_vdso_gettimeofday(tv, tz);
 }
