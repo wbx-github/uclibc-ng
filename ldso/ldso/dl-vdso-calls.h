@@ -1,6 +1,7 @@
 #ifndef _DL_VDSO_CALLS_H
 #define _DL_VDSO_CALLS_H
 
+#include <stdint.h>
 #include <sys/time.h>
 #include <sys/syscall.h>
 #include <errno.h>
@@ -62,13 +63,23 @@ static __always_inline int __generic_vdso_clock_gettime(clockid_t clock_id, stru
 #endif
 }
 
+/*
+ * ns / 1000 for any 32-bit ns without a divide ( -Os keeps div / divu ): 274877907 * 1000 =
+ * 2^38 + 56, the error term 56 * ns / (1000 * 2^38) stays below 0.001 while the remainder of
+ * ns / 1000 is at most 0.999. tv_nsec is always below 10^9.
+ */
+static __always_inline uint32_t __vdso_ns_to_us(uint32_t ns)
+{
+    return (uint32_t)(((uint64_t)ns * 274877907u) >> 38);
+}
+
 static __always_inline int __generic_vdso_gettimeofday(struct timeval *tv, __timezone_ptr_t tz)
 {
     struct timespec ts;
     int __res = __generic_vdso_clock_gettime(CLOCK_REALTIME, &ts);
     if (__res == 0) {
         tv->tv_sec = ts.tv_sec;
-        tv->tv_usec = (suseconds_t)ts.tv_nsec / 1000;
+        tv->tv_usec = __vdso_ns_to_us(ts.tv_nsec);
     }
 
     return __res;
