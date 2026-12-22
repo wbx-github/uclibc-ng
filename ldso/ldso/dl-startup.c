@@ -389,12 +389,7 @@ DL_START(unsigned long args)
 			_dl_get_ready_to_run(tpnt, load_addr, envp, argv
 					     DL_GET_READY_TO_RUN_EXTRA_ARGS);
 
-
-#ifdef __LDSO_STANDALONE_SUPPORT__
-	/* Run as a program, ld.so has slid the arguments down.  */
-	envp = argv + ((ElfW(Addr) *) argv)[-1] + 1;
-#endif
-	load_vdso((void *)_dl_auxvt[AT_SYSINFO_EHDR].a_un.a_val, envp);
+	/* the vDSO is loaded in _dl_get_ready_to_run(), before the constructors run */
 
 	/* Transfer control to the application.  */
 	SEND_STDERR_DEBUG("transfering control to application @ ");

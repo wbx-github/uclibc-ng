@@ -8,11 +8,12 @@
 #include <time.h>
 
 /*
- * vDSO entry points, filled in by ld.so ( ldso/ldso/dl-vdso.c ) before main() and only read
- * afterwards. Read the variables directly instead of calling the _get__dl__vdso_*() getters,
- * which costs a call into ld.so on every clock_gettime(). Weak: the address is NULL when the
- * symbol does not exist ( ld.so without VDSO_SUPPORT ); the static libc defines them as NULL in
- * libc/misc/elf/dl-support.c. The value is NULL when the kernel has no vDSO.
+ * vDSO entry points, filled in by ld.so ( ldso/ldso/dl-vdso.c ) before the constructors run
+ * and only read afterwards. Read the variables directly instead of calling the
+ * _get__dl__vdso_*() getters, which costs a call into ld.so on every clock_gettime(). Weak:
+ * the address is NULL when the symbol does not exist ( ld.so without VDSO_SUPPORT ); the
+ * static libc defines them as NULL in libc/misc/elf/dl-support.c. The value is NULL when the
+ * kernel has no vDSO.
  */
 extern void *_dl__vdso_clock_gettime __attribute__((weak));
 #if defined(__UCLIBC_USE_TIME64__)

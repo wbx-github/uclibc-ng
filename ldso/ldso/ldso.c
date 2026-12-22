@@ -1473,6 +1473,11 @@ of this helper program; chances are you did not intend to run this program.\n\
 	_dl_debug_addr->r_state = RT_ADD;
 	_dl_debug_state();
 
+	/* Look up the vDSO entry points before the first constructor runs, so that
+	   clock_gettime() / gettimeofday() in DT_PREINIT_ARRAY, DT_INIT and DT_INIT_ARRAY
+	   already use the vDSO instead of the syscall. LD_DEBUG ( vdso ) is parsed above.  */
+	load_vdso((void *)_dl_auxvt[AT_SYSINFO_EHDR].a_un.a_val, envp);
+
 	/* Run pre-initialization functions for the executable.  */
 	_dl_run_array_forward(_dl_loaded_modules->dynamic_info[DT_PREINIT_ARRAY],
 			      _dl_loaded_modules->dynamic_info[DT_PREINIT_ARRAYSZ],
