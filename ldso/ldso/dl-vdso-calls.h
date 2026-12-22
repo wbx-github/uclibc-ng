@@ -6,10 +6,17 @@
 #include <errno.h>
 #include <time.h>
 
-void __attribute__((weak)) *_get__dl__vdso_clock_gettime(void);
+/*
+ * vDSO entry points, filled in by ld.so ( ldso/ldso/dl-vdso.c ) before main() and only read
+ * afterwards. Read the variables directly instead of calling the _get__dl__vdso_*() getters,
+ * which costs a call into ld.so on every clock_gettime(). Weak: the address is NULL when the
+ * symbol does not exist ( ld.so without VDSO_SUPPORT ); the static libc defines them as NULL in
+ * libc/misc/elf/dl-support.c. The value is NULL when the kernel has no vDSO.
+ */
+extern void *_dl__vdso_clock_gettime __attribute__((weak));
 #if defined(__UCLIBC_USE_TIME64__)
 #include "internal/time64_helpers.h"
-void __attribute__((weak)) *_get__dl__vdso_clock_gettime64(void);
+extern void *_dl__vdso_clock_gettime64 __attribute__((weak));
 typedef int (*clock_gettime_func)(clockid_t clock_id, struct __ts64_struct *tp);
 #else
 typedef int (*clock_gettime_func)(clockid_t clock_id, struct timespec *tp);
@@ -22,7 +29,7 @@ static __always_inline int __generic_vdso_clock_gettime(clockid_t clock_id, stru
 {
     void *impl = NULL;
 #if defined(__UCLIBC_USE_TIME64__)
-    if (&_get__dl__vdso_clock_gettime64 && (impl = _get__dl__vdso_clock_gettime64())) {
+    if (&_dl__vdso_clock_gettime64 && (impl = _dl__vdso_clock_gettime64)) {
         struct __ts64_struct __ts64;
         int __ret = ((clock_gettime_func)impl)(clock_id, &__ts64);
         if (__ret != 0) {
@@ -40,7 +47,7 @@ static __always_inline int __generic_vdso_clock_gettime(clockid_t clock_id, stru
     /* fallback to syscall */
     return __libc_clock_gettime(clock_id, tp);
 #else
-    if (&_get__dl__vdso_clock_gettime && (impl = _get__dl__vdso_clock_gettime())) {
+    if (&_dl__vdso_clock_gettime && (impl = _dl__vdso_clock_gettime)) {
         int __ret = ((clock_gettime_func)impl)(clock_id, tp);
         if (__ret != 0) {
             __set_errno(-__ret);

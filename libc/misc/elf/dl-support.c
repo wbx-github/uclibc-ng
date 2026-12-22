@@ -23,6 +23,15 @@ size_t _dl_pagesize = (1UL << PAGE_SHIFT);	/* fallback; overridden from AT_PAGES
 ElfW(auxv_t) _dl_auxvt[AUX_MAX_AT_ID];
 ElfW(auxv_t) *_dl_auxv_start;
 
+#ifdef __VDSO_SUPPORT__
+/* The static libc has no ld.so and does not load the vDSO: define the entry points that
+ * ldso/ldso/dl-vdso-calls.h reads as NULL, so clock_gettime() uses the syscall. */
+void *_dl__vdso_clock_gettime = NULL;
+#if defined(__UCLIBC_USE_TIME64__)
+void *_dl__vdso_clock_gettime64 = NULL;
+#endif
+#endif
+
 void internal_function _dl_aux_init (ElfW(auxv_t) *av);
 void internal_function _dl_aux_init (ElfW(auxv_t) *av)
 {
