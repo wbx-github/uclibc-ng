@@ -16,13 +16,16 @@
 #undef __NR_iopl
 #undef __NR_vm86
 
-/* The Ubicom 2.6.36 kernel defines these numbers, but does not implement
+/* The Ubicom 2.6.36 and 3.4 kernels define these numbers, but do not implement
    them (no TIF_RESTORE_SIGMASK, so pselect6/ppoll/epoll_pwait are wired to
    sys_ni_syscall).  Use select/poll/epoll_wait instead, otherwise select()
-   and poll() always fail with ENOSYS.  */
-#undef __NR_pselect6
-#undef __NR_ppoll
-#undef __NR_epoll_pwait
+   and poll() always fail with ENOSYS.  The Linux 6.18 port has them, detect it
+   by the time64 variants.  */
+#ifndef __NR_ppoll_time64
+# undef __NR_pselect6
+# undef __NR_ppoll
+# undef __NR_epoll_pwait
+#endif
 
 #ifndef UBICOM32_ARCH_VERSION
 # if defined __UBICOM32_V5__
