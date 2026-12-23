@@ -10,6 +10,8 @@
 # define PT_EI __extern_always_inline
 #endif
 
+#define MEMORY_BARRIER() __asm__ __volatile__ ("fence rw, rw" : : : "memory")
+
 #define HAS_COMPARE_AND_SWAP
 PT_EI int
 __compare_and_swap (long int *p, long int oldval, long int newval)
@@ -19,11 +21,11 @@ __compare_and_swap (long int *p, long int oldval, long int newval)
   __asm__ __volatile__
     ("/* Inline compare & swap */\n"
      "1:\n\t"
-     "lr.d      %1,%2\n\t"
+     "lr.d.aq   %1,%2\n\t"
      "li        %0,0\n\t"
      "bne       %1,%3,2f\n\t"
      "li        %0,1\n\t"
-     "sc.d      %1,%4,%2\n\t"
+     "sc.d.rl   %1,%4,%2\n\t"
      "bnez      %1,1b\n"
      "2:\n\t"
      "/* End compare & swap */"
@@ -43,7 +45,7 @@ testandset (int *spinlock)
         int tmp = 1;
 
         __asm__ __volatile__ (
-        "amoswap.w %0, %2, %1"
+        "amoswap.w.aqrl %0, %2, %1"
         : "=r" (old), "+A" (*spinlock)
         : "r" (tmp)
         : "memory");
