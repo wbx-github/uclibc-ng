@@ -659,6 +659,7 @@ config UCLIBC_HAS_THREADS_NATIVE
 		   !TARGET_bfin && \
 		   !TARGET_c6x && \
 		   !TARGET_h8300 && \
+		   !TARGET_ubicom32 && \
 		   !(TARGET_cris && HAVE_SHARED) && \
 		   !(TARGET_frv && HAVE_SHARED) && \
 		   (ARCH_USE_MMU || TARGET_arm || TARGET_frv || TARGET_xtensa || TARGET_riscv32)
@@ -1140,6 +1141,7 @@ config UCLIBC_USE_TIME64
 		   TARGET_riscv32                        || \
 		   TARGET_sparc                          || \
 		   TARGET_sh                             || \
+		   TARGET_ubicom32                       || \
 		   TARGET_xtensa
 	# TODO: add support for other architectures
 	default y
