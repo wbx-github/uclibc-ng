@@ -1638,6 +1638,15 @@ int __dns_lookup(const char *name,
 					break;
 				if (a->atype != type)
 					continue;
+				/* A/AAAA rdata must be exactly one address: callers lay out
+				 * sizeof(struct in_addr/in6_addr) per answer */
+				if ((type == T_A && a->rdlength != sizeof(struct in_addr))
+				 || (type == T_AAAA && a->rdlength != sizeof(struct in6_addr))) {
+					free(a->dotted);
+					a->dotted = NULL;
+					DPRINTF("Bad address rdlength %u\n", a->rdlength);
+					goto try_next_server;
+				}
 				a->add_count = h.ancount - j - 1;
 				if ((a->rdlength + sizeof(struct in_addr*)) * a->add_count > a->buflen)
 					break;
@@ -2636,7 +2645,7 @@ int gethostbyaddr_r(const void *addr, socklen_t addrlen,
 	if (a.atype == T_PTR) {	/* ADDRESS */
 		i = __decode_dotted(packet, a.rdoffset, packet_len, buf, buflen);
 		free(packet);
-		if (__hnbad(buf)) {
+		if (i < 0 || __hnbad(buf)) {
 			*h_errnop = NO_RECOVERY;
 			return -1;
 		}
