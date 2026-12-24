@@ -18,6 +18,7 @@
 /* change first options based on what glibc does */
 
 #ifndef __UCLIBC_HAS_THREADS_NATIVE__
+# undef _POSIX_BARRIERS
 # undef _POSIX_THREAD_PROCESS_SHARED
 # define _POSIX_THREAD_PROCESS_SHARED	-1
 # undef _POSIX_CLOCK_SELECTION
@@ -52,7 +53,6 @@
 # undef _POSIX_READER_WRITER_LOCKS
 # undef _POSIX_TIMEOUTS
 # undef _POSIX_SPIN_LOCKS
-# undef _POSIX_BARRIERS
 # undef _POSIX_MESSAGE_PASSING
 # undef _POSIX_THREAD_PROCESS_SHARED
 # undef _POSIX_CLOCK_SELECTION
@@ -93,10 +93,6 @@
 #if 0 /*ndef __UCLIBC_HAS_POSIX_TIMERS__*/
 # undef _POSIX_TIMERS
 # undef _POSIX_THREAD_CPUTIME
-#endif
-
-#if 0 /*ndef __UCLIBC_HAS_POSIX_BARRIERS__*/
-# undef _POSIX_BARRIERS
 #endif
 
 #if 0 /*ndef __UCLIBC_HAS_POSIX_SPINLOCKS__*/
