@@ -8,10 +8,10 @@
 
 #include <sys/syscall.h>
 
-#if defined __ARCH_USE_MMU__ && defined __NR_ioperm
-
-/* psm: can't #include <sys/io.h>, some archs miss it */
-extern int ioperm(unsigned long __from, unsigned long __num, int __turn_on) __THROW;
+/* Only x86 implements this syscall, see iopl.c */
+#if defined __ARCH_USE_MMU__ && defined __NR_ioperm && \
+	(defined __i386__ || defined __x86_64__)
+#include <sys/io.h>
 _syscall3(int, ioperm, unsigned long, from, unsigned long, num, int, turn_on)
 
 #endif

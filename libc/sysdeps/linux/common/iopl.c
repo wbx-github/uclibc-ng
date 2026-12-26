@@ -7,8 +7,10 @@
  */
 
 #include <sys/syscall.h>
-#if defined __ARCH_USE_MMU__ && defined __NR_iopl
-/* psm: can't #include <sys/io.h>, some archs miss it */
-extern int iopl(int __level) __THROW;
+/* Only x86 implements this syscall. Other architectures may define
+   the number, but the kernel just returns ENOSYS. */
+#if defined __ARCH_USE_MMU__ && defined __NR_iopl && \
+	(defined __i386__ || defined __x86_64__)
+#include <sys/io.h>
 _syscall1(int, iopl, int, level)
 #endif
