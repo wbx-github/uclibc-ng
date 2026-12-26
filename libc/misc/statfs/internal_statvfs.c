@@ -100,6 +100,8 @@
 				  buf->f_flag |= ST_NODIRATIME;
 				else if (strcmp (opt, "relatime") == 0)
 				  buf->f_flag |= ST_RELATIME;
+				else if (strcmp (opt, "nosymfollow") == 0)
+				  buf->f_flag |= ST_NOSYMFOLLOW;
 #endif
 			  /* We can stop looking for more entries.  */
 			  break;
