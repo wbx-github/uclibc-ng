@@ -9,6 +9,7 @@
 #include <sys/syscall.h>
 #include <sys/vfs.h>
 #include <string.h>
+#include <bits/wordsize.h>
 
 #ifndef __USE_FILE_OFFSET64__
 extern int fstatfs (int __fildes, struct statfs *__buf)
@@ -23,7 +24,9 @@ extern int __REDIRECT_NTH (fstatfs, (int __fildes, struct statfs *__buf),
 #endif
 
 extern __typeof(fstatfs) __libc_fstatfs attribute_hidden;
-#ifdef __NR_fstatfs
+/* As in statfs.c.  */
+#if defined __NR_fstatfs && !(defined __NR_fstatfs64 \
+    && __WORDSIZE == 32 && !defined __ARCH_HAS_DEPRECATED_SYSCALLS__)
 # define __NR___libc_fstatfs __NR_fstatfs
 _syscall2(int, __libc_fstatfs, int, fd, struct statfs *, buf)
 #else

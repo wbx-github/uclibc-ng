@@ -10,10 +10,14 @@
 #include <string.h>
 #include <sys/param.h>
 #include <sys/vfs.h>
+#include <bits/wordsize.h>
 
 extern __typeof(statfs) __libc_statfs attribute_hidden;
 
-#if defined __NR_statfs64 && !defined __NR_statfs
+/* Without the deprecated system calls struct statfs has the layout of
+   statfs64 on 32 bit, even if the kernel still offers the old call.  */
+#if defined __NR_statfs64 && (!defined __NR_statfs \
+    || (__WORDSIZE == 32 && !defined __ARCH_HAS_DEPRECATED_SYSCALLS__))
 
 int __libc_statfs(const char *path, struct statfs *buf)
 {
@@ -26,7 +30,7 @@ weak_alias(__libc_statfs, statfs)
 libc_hidden_def(statfs)
 # endif
 
-/* For systems which have both, prefer the old one */
+/* Otherwise prefer the old one if there are both */
 #else
 
 # define __NR___libc_statfs __NR_statfs

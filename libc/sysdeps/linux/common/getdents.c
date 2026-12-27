@@ -7,7 +7,9 @@
 #include <sys/syscall.h>
 #include <bits/wordsize.h>
 
-#if !(defined __NR_getdents64 && __WORDSIZE == 64)
+/* Without the deprecated system calls struct dirent has the layout of
+   struct dirent64, even if the kernel still offers the old getdents.  */
+#if !(defined __NR_getdents64 && (__WORDSIZE == 64 || !defined __ARCH_HAS_DEPRECATED_SYSCALLS__))
 
 #include <dirent.h>
 #include <string.h>
