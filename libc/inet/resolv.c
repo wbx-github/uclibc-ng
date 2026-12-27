@@ -1026,8 +1026,6 @@ static int __decode_answer(const unsigned char *message, /* packet */
 		return len;
 	}
 
-/* TODO: what if strdup fails? */
-	a->dotted = strdup(temp);
 	a->atype = (message[0] << 8) | message[1];
 	message += 2;
 	a->aclass = (message[0] << 8) | message[1];
@@ -1043,6 +1041,10 @@ static int __decode_answer(const unsigned char *message, /* packet */
 	DPRINTF("i=%d,rdlength=%d\n", i, a->rdlength);
 
 	if (len < a->rdlength)
+		return -1;
+	/* last, so that there is nothing to free on failure */
+	a->dotted = strdup(temp);
+	if (!a->dotted)
 		return -1;
 	return i + RRFIXEDSZ + a->rdlength;
 }
@@ -1319,7 +1321,7 @@ int dnsrand_setup(int def_value) {
  *  a.atype: type of query?
  *  a.dotted: which name we _actually_ used. May contain search domains
  *      appended. (why the filed is called "dotted" I have no idea)
- *      This is a malloced string. May be NULL because strdup failed.
+ *      This is a malloced string, you need to free it
  */
 int __dns_lookup(const char *name,
 		int type,
@@ -1357,6 +1359,7 @@ int __dns_lookup(const char *name,
 
 	fd = -1;
 	lookup = NULL;
+	a->dotted = NULL;
 	name_len = strlen(name);
 	if ((unsigned)name_len >= MAXDNAME - MAXLEN_searchdomain - 2)
 		goto fail; /* paranoia */
@@ -1612,7 +1615,6 @@ int __dns_lookup(const char *name,
 
 		first_answer = 1;
 		num_answers = 0;
-		a->dotted = NULL;
 		for (j = 0; j < h.ancount; j++) {
 			i = __decode_answer(packet, pos, packet_len, &ma);
 			if (i < 0) {
@@ -1625,8 +1627,10 @@ int __dns_lookup(const char *name,
 			}
 			pos += i;
 
-			if (__hnbad(ma.dotted))
+			if (__hnbad(ma.dotted)) {
+				free(ma.dotted);
 				break;
+			}
 			++num_answers;
 			if (first_answer) {
 				ma.buf = a->buf;
@@ -1642,8 +1646,6 @@ int __dns_lookup(const char *name,
 				 * sizeof(struct in_addr/in6_addr) per answer */
 				if ((type == T_A && a->rdlength != sizeof(struct in_addr))
 				 || (type == T_AAAA && a->rdlength != sizeof(struct in6_addr))) {
-					free(a->dotted);
-					a->dotted = NULL;
 					DPRINTF("Bad address rdlength %u\n", a->rdlength);
 					goto try_next_server;
 				}
@@ -1662,7 +1664,6 @@ int __dns_lookup(const char *name,
 				if (ma.atype != type)
 					continue;
 				if (a->rdlength != ma.rdlength) {
-					free(a->dotted);
 					DPRINTF("Answer address len(%u) differs from original(%u)\n",
 							ma.rdlength, a->rdlength);
 					goto try_next_server;
@@ -1690,6 +1691,8 @@ int __dns_lookup(const char *name,
 
  try_next_server:
 		/* Try next nameserver */
+		free(a->dotted);
+		a->dotted = NULL;
 		retries_left--;
 		local_ns_num++;
 		variant = -1;
@@ -2667,6 +2670,7 @@ int gethostbyaddr_r(const void *addr, socklen_t addrlen,
 
 		DPRINTF("Got a CNAME in gethostbyaddr()\n");
 		if (++nest > MAX_RECURSE) {
+			free(packet);
 			*h_errnop = NO_RECOVERY;
 			return -1;
 		}
