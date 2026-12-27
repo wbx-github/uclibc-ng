@@ -1647,7 +1647,12 @@ int __dns_lookup(const char *name,
 					DPRINTF("Bad address rdlength %u\n", a->rdlength);
 					goto try_next_server;
 				}
+				/* ancount is only a claim: each further address takes at
+				 * least a one byte name, the fixed part and its rdata */
 				a->add_count = h.ancount - j - 1;
+				i = (packet_len - pos) / (1 + RRFIXEDSZ + a->rdlength);
+				if (a->add_count > i)
+					a->add_count = i;
 				if ((a->rdlength + sizeof(struct in_addr*)) * a->add_count > a->buflen)
 					break;
 				a->add_count = 0;
