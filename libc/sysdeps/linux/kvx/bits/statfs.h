@@ -46,9 +46,9 @@ struct statfs64
     long int f_bsize;
     __fsblkcnt64_t f_blocks;
     __fsblkcnt64_t f_bfree;
-    __fsblkcnt64_t f_files;
+    __fsblkcnt64_t f_bavail;
+    __fsfilcnt64_t f_files;
     __fsfilcnt64_t f_ffree;
-    __fsfilcnt64_t f_bavail;
 
 	/* Linux specials */
     __fsid_t f_fsid;
