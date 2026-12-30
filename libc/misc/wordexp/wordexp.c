@@ -23,6 +23,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <paths.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -506,15 +507,16 @@ static char *_itoa(unsigned long long int value, char *buf)
 /* Functions to evaluate an arithmetic expression */
 static int eval_expr_val(char **expr, long int *result)
 {
-	int sgn = +1;
 	char *digit;
+	int negative = 0;
 
-	/* Skip white space */
-	for (digit = *expr; digit && *digit && isspace(*digit); ++digit);
+	/* Skip white space, and signs that strtol would not take */
+	for (digit = *expr; isspace(*digit)
+		 || ((*digit == '-' || *digit == '+') && !isdigit(digit[1])); ++digit)
+		if (*digit == '-')
+			negative = !negative;
 
-	switch (*digit) {
-	case '(':
-
+	if (*digit == '(') {
 		/* Scan for closing paren */
 		for (++digit; **expr && **expr != ')'; ++(*expr));
 
@@ -526,29 +528,15 @@ static int eval_expr_val(char **expr, long int *result)
 
 		if (eval_expr(digit, result))
 			return WRDE_SYNTAX;
-
-		return 0;
-
-	case '+':					/* Positive value */
-		++digit;
-		break;
-
-	case '-':					/* Negative value */
-		++digit;
-		sgn = -1;
-		break;
-
-	default:
-		if (!isdigit(*digit))
+	} else {
+		/* POSIX wants decimal, octal and hexadecimal constants.  */
+		*result = strtol(digit, expr, 0);
+		if (digit == *expr)
 			return WRDE_SYNTAX;
 	}
 
-	*result = 0;
-	for (; *digit && isdigit(*digit); ++digit)
-		*result = (*result * 10) + (*digit - '0');
-
-	*expr = digit;
-	*result *= sgn;
+	if (negative)
+		*result = -(unsigned long int) *result;
 	return 0;
 }
 
@@ -573,6 +561,10 @@ static int eval_expr_multdiv(char **expr, long int *result)
 		} else if (**expr == '/') {
 			++(*expr);
 			if (eval_expr_val(expr, &arg) != 0)
+				return WRDE_SYNTAX;
+
+			/* Division by zero or integer overflow.  */
+			if (arg == 0 || (arg == -1 && *result == LONG_MIN))
 				return WRDE_SYNTAX;
 
 			*result /= arg;
@@ -607,8 +599,9 @@ static int eval_expr(char *expr, long int *result)
 				return WRDE_SYNTAX;
 
 			*result -= arg;
-		} else
-			break;
+		} else if (*expr != '\0')
+			/* Not all of it is an expression */
+			return WRDE_SYNTAX;
 	}
 
 	return 0;
@@ -669,9 +662,8 @@ parse_arith(char **word, size_t * word_length, size_t * max_length,
 
 		case ')':
 			if (--paren_depth == 0) {
-				char result[21];	/* 21 = ceil(log10(2^64)) + 1 */
+				char result[21];	/* sign, 19 digits, null */
 				long int numresult = 0;
-				long long int convertme;
 
 				if (bracket || words[1 + *offset] != ')') {
 					free(expr);
@@ -681,24 +673,13 @@ parse_arith(char **word, size_t * word_length, size_t * max_length,
 				++(*offset);
 
 				/* Go - evaluate. */
-				if (*expr && eval_expr(expr, &numresult) != 0) {
+				if (expr && eval_expr(expr, &numresult) != 0) {
 					free(expr);
 					return WRDE_SYNTAX;
 				}
 
-				if (numresult < 0) {
-					convertme = -numresult;
-					*word = w_addchar(*word, word_length, max_length, '-');
-					if (!*word) {
-						free(expr);
-						return WRDE_NOSPACE;
-					}
-				} else
-					convertme = numresult;
-
-				result[20] = '\0';
-				*word = w_addstr(*word, word_length, max_length,
-								 _itoa(convertme, result));
+				sprintf(result, "%ld", numresult);
+				*word = w_addstr(*word, word_length, max_length, result);
 				free(expr);
 				return *word ? 0 : WRDE_NOSPACE;
 			}
@@ -712,18 +693,17 @@ parse_arith(char **word, size_t * word_length, size_t * max_length,
 
 		case ']':
 			if (bracket && paren_depth == 1) {
-				char result[21];	/* 21 = ceil(log10(2^64)) + 1 */
+				char result[21];	/* sign, 19 digits, null */
 				long int numresult = 0;
 
 				/* Go - evaluate. */
-				if (*expr && eval_expr(expr, &numresult) != 0) {
+				if (expr && eval_expr(expr, &numresult) != 0) {
 					free(expr);
 					return WRDE_SYNTAX;
 				}
 
-				result[20] = '\0';
-				*word = w_addstr(*word, word_length, max_length,
-								 _itoa(numresult, result));
+				sprintf(result, "%ld", numresult);
+				*word = w_addstr(*word, word_length, max_length, result);
 				free(expr);
 				return *word ? 0 : WRDE_NOSPACE;
 			}
