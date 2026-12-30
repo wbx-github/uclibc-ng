@@ -261,7 +261,10 @@ weak_alias (__pthread_mutexattr_setpshared, pthread_mutexattr_setpshared)
 
 /* Once-only execution */
 
-static pthread_mutex_t once_masterlock = PTHREAD_MUTEX_INITIALIZER;
+/* Recursive, because fork holds it while a signal can arrive whose handler
+   calls fork, too.  */
+static pthread_mutex_t once_masterlock =
+  PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static pthread_cond_t once_finished = PTHREAD_COND_INITIALIZER;
 static int fork_generation = 0;	/* Child process increments this after fork. */
 
@@ -353,7 +356,7 @@ void __pthread_once_fork_parent(void)
 void __pthread_once_fork_child(void);
 void __pthread_once_fork_child(void)
 {
-  __pthread_mutex_init(&once_masterlock, NULL);
+  once_masterlock = (pthread_mutex_t) PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
   pthread_cond_init(&once_finished, NULL);
   if (fork_generation <= INT_MAX - 4)
     fork_generation += 4;	/* leave least significant two bits zero */

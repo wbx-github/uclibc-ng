@@ -38,7 +38,10 @@ struct handler_list {
   struct handler_list * next;
 };
 
-static pthread_mutex_t pthread_atfork_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Recursive, because fork holds it while a signal can arrive whose handler
+   calls fork, too.  */
+static pthread_mutex_t pthread_atfork_lock =
+  PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static struct handler_list * pthread_atfork_prepare = NULL;
 static struct handler_list * pthread_atfork_parent = NULL;
 static struct handler_list * pthread_atfork_child = NULL;
@@ -132,7 +135,7 @@ static pid_t __fork(void)
     __libc_lock_init_adaptive(__malloc_heap_lock);
     __libc_lock_init(__malloc_sbrk_lock);
 #endif
-    __libc_lock_init_adaptive(pthread_atfork_lock);
+    __libc_lock_init_recursive(pthread_atfork_lock);
     __pthread_reset_main_thread();
     __fresetlockfiles();
     /* dlopen holds it while it loads.  */
