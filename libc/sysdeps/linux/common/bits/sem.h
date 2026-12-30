@@ -37,11 +37,14 @@
 
 /* The kernel splits each time field into a low and a high word on 32-bit
    targets only -- see asm-generic/sembuf.h -- and keeps a single long on
-   64-bit ones.  */
+   64-bit ones.  Big-endian xtensa has the high word first.  */
 struct semid_ds
 {
   struct ipc_perm sem_perm;		/* operation permission struct */
-#if __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__)
+#if __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__) && defined(__XTENSA_EB__)
+  unsigned long int __sem_otime_internal_2;
+  unsigned long int __sem_otime_internal_1;
+#elif __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__)
   unsigned long int __sem_otime_internal_1;
   unsigned long int __sem_otime_internal_2;
 #else
@@ -50,7 +53,10 @@ struct semid_ds
 #if __WORDSIZE == 32 && !defined(__UCLIBC_USE_TIME64__)
   unsigned long int __uclibc_unused1;
 #endif
-#if __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__)
+#if __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__) && defined(__XTENSA_EB__)
+  unsigned long int __sem_ctime_internal_2;
+  unsigned long int __sem_ctime_internal_1;
+#elif __WORDSIZE == 32 && defined(__UCLIBC_USE_TIME64__)
   unsigned long int __sem_ctime_internal_1;
   unsigned long int __sem_ctime_internal_2;
 #else
