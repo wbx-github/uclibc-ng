@@ -729,9 +729,30 @@ parse_arith(char **word, size_t * word_length, size_t * max_length,
 	return WRDE_SYNTAX;
 }
 
+/* The environment for the subshell: without IFS, to make sure it doesn't
+ * field-split on our behalf.  Made before the fork, the child may share our
+ * memory.  */
+static char **
+env_without_ifs(void)
+{
+	size_t i, n = 0, max = 0;
+	char **env;
+
+	while (__environ && __environ[max])
+		++max;
+	env = malloc((max + 1) * sizeof(char *));
+	if (env == NULL)
+		return NULL;
+	for (i = 0; i < max && __environ[i]; ++i)
+		if (strncmp(__environ[i], "IFS=", 4) != 0)
+			env[n++] = __environ[i];
+	env[n] = NULL;
+	return env;
+}
+
 /* Function called by child process in exec_comm() */
 static void attribute_noreturn
-exec_comm_child(char *comm, int *fildes, int showerr, int noexec)
+exec_comm_child(char *comm, int *fildes, int showerr, int noexec, char **env)
 {
 	int fd;
 	const char *args[4] = { _PATH_BSHELL, "-c", comm, NULL };
@@ -762,15 +783,12 @@ exec_comm_child(char *comm, int *fildes, int showerr, int noexec)
 		}
 	}
 
-	/* Make sure the subshell doesn't field-split on our behalf. */
-	unsetenv("IFS");
-
 	if (fildes[0] != 1)
 		close(fildes[0]);
-	execve(_PATH_BSHELL, (char *const *) args, __environ);
+	execve(_PATH_BSHELL, (char *const *) args, env);
 
 	/* Bad.  What now?  */
-	abort();
+	_exit(127);
 }
 
 /* Function to execute a command and retrieve the results */
@@ -787,6 +805,7 @@ exec_comm(char *comm, char **word, size_t * word_length,
 	int status = 0;
 	size_t maxnewlines = 0;
 	char *buffer;
+	char **env;
 	pid_t pid;
 
 	/* Do nothing if command substitution should not succeed.  */
@@ -796,25 +815,30 @@ exec_comm(char *comm, char **word, size_t * word_length,
 	/* Don't fork() unless necessary */
 	if (!comm || !*comm)
 		return 0;
+
+	env = env_without_ifs();
+	if (env == NULL)
+		return WRDE_NOSPACE;
+
 #if defined O_CLOEXEC && defined __UCLIBC_LINUX_SPECIFIC__ && defined __ASSUME_PIPE2
 	if (pipe2(fildes, O_CLOEXEC) < 0)
 		/* Bad */
-		return WRDE_NOSPACE;
+		goto no_pipe;
 #else
 	if (pipe(fildes) < 0)
 		/* Bad */
-		return WRDE_NOSPACE;
+		goto no_pipe;
 #endif
 
 	if ((pid = fork()) < 0) {
 		/* Bad */
 		close(fildes[0]);
 		close(fildes[1]);
-		return WRDE_NOSPACE;
+		goto no_pipe;
 	}
 
 	if (pid == 0)
-		exec_comm_child(comm, fildes, (flags & WRDE_SHOWERR), 0);
+		exec_comm_child(comm, fildes, (flags & WRDE_SHOWERR), 0, env);
 
 	/* Parent */
 
@@ -825,10 +849,15 @@ exec_comm(char *comm, char **word, size_t * word_length,
 		/* Quoted - no field splitting */
 	{
 		while (1) {
-			if ((buflen = read(fildes[0], buffer, bufsize)) < 1) {
-				if (waitpid(pid, &status, WNOHANG) == 0)
+			if ((buflen = TEMP_FAILURE_RETRY(read(fildes[0], buffer,
+									bufsize))) < 1) {
+				/* End of file: the command closed its stdout, so
+				 * wait for it rather than poll. */
+				if (TEMP_FAILURE_RETRY(waitpid(pid, &status,
+								buflen == 0 ? 0 : WNOHANG)) == 0)
 					continue;
-				if ((buflen = read(fildes[0], buffer, bufsize)) < 1)
+				if ((buflen = TEMP_FAILURE_RETRY(read(fildes[0], buffer,
+										bufsize))) < 1)
 					break;
 			}
 
@@ -851,10 +880,15 @@ exec_comm(char *comm, char **word, size_t * word_length,
 		 */
 
 		while (1) {
-			if ((buflen = read(fildes[0], buffer, bufsize)) < 1) {
-				if (waitpid(pid, &status, WNOHANG) == 0)
+			if ((buflen = TEMP_FAILURE_RETRY(read(fildes[0], buffer,
+									bufsize))) < 1) {
+				/* End of file: the command closed its stdout, so
+				 * wait for it rather than poll. */
+				if (TEMP_FAILURE_RETRY(waitpid(pid, &status,
+								buflen == 0 ? 0 : WNOHANG)) == 0)
 					continue;
-				if ((buflen = read(fildes[0], buffer, bufsize)) < 1)
+				if ((buflen = TEMP_FAILURE_RETRY(read(fildes[0], buffer,
+										bufsize))) < 1)
 					break;
 			}
 
@@ -961,24 +995,29 @@ exec_comm(char *comm, char **word, size_t * word_length,
 	if (buflen < 1 && status != 0) {
 		if ((pid = fork()) < 0) {
 			/* Bad */
-			return WRDE_NOSPACE;
+			goto no_pipe;
 		}
 
 		if (pid == 0) {
 			fildes[0] = fildes[1] = -1;
-			exec_comm_child(comm, fildes, 0, 1);
+			exec_comm_child(comm, fildes, 0, 1, env);
 		}
 
-		if (waitpid(pid, &status, 0) == pid && status != 0)
+		if (TEMP_FAILURE_RETRY(waitpid(pid, &status, 0)) == pid && status != 0) {
+			free(env);
 			return WRDE_SYNTAX;
+		}
 	}
 
+	free(env);
 	return 0;
 
   no_space:
 	kill(pid, SIGKILL);
-	waitpid(pid, NULL, 0);
+	TEMP_FAILURE_RETRY(waitpid(pid, NULL, 0));
 	close(fildes[0]);
+  no_pipe:
+	free(env);
 	return WRDE_NOSPACE;
 }
 
