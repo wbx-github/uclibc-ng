@@ -143,12 +143,13 @@ static int w_addword(wordexp_t * pwordexp, char *word)
 {
 	size_t num_p;
 	char **new_wordv;
+	char *allocated = NULL;
 
 	/* Internally, NULL acts like "".  Convert NULLs to "" before
 	 * the caller sees them.
 	 */
 	if (word == NULL) {
-		word = strdup("");
+		word = allocated = strdup("");
 		if (word == NULL)
 			goto no_space;
 	}
@@ -161,6 +162,8 @@ static int w_addword(wordexp_t * pwordexp, char *word)
 		pwordexp->we_wordv[pwordexp->we_offs + pwordexp->we_wordc] = NULL;
 		return 0;
 	}
+
+	free(allocated);
 
   no_space:
 	return WRDE_NOSPACE;
@@ -378,6 +381,7 @@ do_parse_glob(const char *glob_word, char **word, size_t * word_length,
 		char *matching_word = strdup(globbuf.gl_pathv[match]);
 
 		if (matching_word == NULL || w_addword(pwordexp, matching_word)) {
+			free(matching_word);
 			globfree(&globbuf);
 			return WRDE_NOSPACE;
 		}
@@ -459,6 +463,8 @@ parse_glob(char **word, size_t * word_length, size_t * max_length,
 
 	/* Glob the words */
 	error = w_addword(&glob_list, *word);
+	if (error)
+		free(*word);
 	*word = w_newword(word_length, max_length);
 	for (i = 0; error == 0 && i < glob_list.we_wordc; i++)
 		error = do_parse_glob(glob_list.we_wordv[i], word, word_length,
@@ -2238,7 +2244,10 @@ int wordexp(const char *words, wordexp_t * we, int flags)
 		return 0;
 
 	/* There was no field separator at the end */
-	return w_addword(we, word);
+	error = w_addword(we, word);
+	if (error)
+		free(word);
+	return error;
 
   do_error:
 	/* Error:
@@ -2251,9 +2260,18 @@ int wordexp(const char *words, wordexp_t * we, int flags)
 	if (error == WRDE_NOSPACE)
 		return WRDE_NOSPACE;
 
-	if ((flags & WRDE_APPEND) == 0)
-		wordfree(we);
+	if (flags & WRDE_APPEND) {
+		/* The list may have moved, so only drop what was added.  */
+		while (we->we_wordc > old_word.we_wordc) {
+			char **last = &we->we_wordv[we->we_offs + --we->we_wordc];
 
+			free(*last);
+			*last = NULL;
+		}
+		return error;
+	}
+
+	wordfree(we);
 	*we = old_word;
 	return error;
 }
