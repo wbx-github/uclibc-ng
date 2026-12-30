@@ -7,7 +7,7 @@
 #include <sysdep.h>
 
 /*
- * Default sigretrun stub if user doesn't specify SA_RESTORER.
+ * The sigreturn stub that sigaction always installs.
  */
 
 .section .text

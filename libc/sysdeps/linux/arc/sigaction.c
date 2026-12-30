@@ -11,7 +11,7 @@
 #include <bits/kernel_sigaction.h>
 
 /*
- * Default sigretrun stub if user doesn't specify SA_RESTORER
+ * The sigreturn stub, always ours: SA_RESTORER is not for programs
  */
 extern void __default_rt_sa_restorer(void);
 
@@ -28,7 +28,7 @@ __libc_sigaction (int sig, const struct sigaction *act, struct sigaction *oact)
 	 * SA_RESTORER is only relevant for act != NULL case
 	 * (!act means caller only wants to know @oact)
 	 */
-	if (act && !(act->sa_flags & SA_RESTORER)) {
+	if (act) {
 		kact.sa_restorer = __default_rt_sa_restorer;
 		kact.sa_flags = act->sa_flags | SA_RESTORER;
 

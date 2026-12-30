@@ -46,7 +46,7 @@ extern void __default_rt_sa_restorer(void);
 int __libc_sigaction(int sig, const struct sigaction *act, struct sigaction *oact)
 {
 	struct sigaction kact;
-	if (act && !(act->sa_flags & SA_RESTORER)) {
+	if (act) {
 		memcpy(&kact, act, sizeof(kact));
 		kact.sa_restorer = choose_restorer(kact.sa_flags);
 		kact.sa_flags |= SA_RESTORER;
@@ -69,13 +69,8 @@ int __libc_sigaction(int sig, const struct sigaction *act, struct sigaction *oac
 	if (act) {
 		kact.k_sa_handler = act->sa_handler;
 		kact.sa_mask = act->sa_mask.__val[0];
-		kact.sa_flags = act->sa_flags;
-		if (kact.sa_flags & SA_RESTORER) {
-			kact.sa_restorer = act->sa_restorer;
-		} else {
-			kact.sa_restorer = choose_restorer(kact.sa_flags);
-			kact.sa_flags |= SA_RESTORER;
-		}
+		kact.sa_flags = act->sa_flags | SA_RESTORER;
+		kact.sa_restorer = choose_restorer(act->sa_flags);
 	}
 	result = __syscall_sigaction(sig,
 			act ? &kact : NULL,

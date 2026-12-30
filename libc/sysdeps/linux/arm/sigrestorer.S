@@ -19,9 +19,9 @@
 #include <sys/syscall.h>
 #include <linux/version.h>
 
-/* If no SA_RESTORER function was specified by the application we use
-   one of these.  This avoids the need for the kernel to synthesise a return
-   instruction on the stack, which would involve expensive cache flushes.
+/* sigaction always installs one of these.  This avoids the need for the
+   kernel to synthesise a return instruction on the stack, which would
+   involve expensive cache flushes.
 
    Nowadays (2.6 series, and somewhat earlier) the kernel uses a high page
    for signal trampolines, so the cache flushes are not an issue.  But since

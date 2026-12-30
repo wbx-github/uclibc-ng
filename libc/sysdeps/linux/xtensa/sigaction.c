@@ -21,7 +21,7 @@ int __libc_sigaction(int sig, const struct sigaction *act,
 {
 	struct sigaction kact;
 
-	if (act && !(act->sa_flags & SA_RESTORER)) {
+	if (act) {
 		memcpy(&kact, act, sizeof(kact));
 		kact.sa_restorer = __default_sa_restorer;
 		kact.sa_flags |= SA_RESTORER;

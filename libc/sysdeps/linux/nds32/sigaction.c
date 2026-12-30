@@ -31,15 +31,10 @@ __libc_sigaction(int sig, const struct sigaction *act, struct sigaction *oact)
 
 	if (act) {
 		kact.k_sa_handler = act->sa_handler;
-		kact.sa_flags = act->sa_flags;
-		if (kact.sa_flags & SA_RESTORER) {
-			kact.sa_restorer = act->sa_restorer;
-		} else {
-			kact.sa_restorer = (kact.sa_flags & SA_SIGINFO)
-				? __default_rt_sa_restorer
-				: __default_sa_restorer;
-			kact.sa_flags |= SA_RESTORER;
-		}
+		kact.sa_flags = act->sa_flags | SA_RESTORER;
+		kact.sa_restorer = (act->sa_flags & SA_SIGINFO)
+			? __default_rt_sa_restorer
+			: __default_sa_restorer;
 		memcpy(&kact.sa_mask, &act->sa_mask, sizeof(kact.sa_mask));
 	}
 	result = __syscall_rt_sigaction(sig,
@@ -50,13 +45,6 @@ __libc_sigaction(int sig, const struct sigaction *act, struct sigaction *oact)
 		oact->sa_handler = koact.k_sa_handler;
 		oact->sa_flags = koact.sa_flags;
 		oact->sa_restorer = koact.sa_restorer;
-		/* Ours is not the caller's: installed again with another
-		   SA_SIGINFO it would be the wrong one. */
-		if (koact.sa_restorer == __default_sa_restorer
-		    || koact.sa_restorer == __default_rt_sa_restorer) {
-			oact->sa_flags &= ~SA_RESTORER;
-			oact->sa_restorer = NULL;
-		}
 		memcpy(&oact->sa_mask, &koact.sa_mask, sizeof(oact->sa_mask));
 	}
 	return result;
