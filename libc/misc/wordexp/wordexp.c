@@ -1104,7 +1104,6 @@ parse_backtick(char **word, size_t * word_length, size_t * max_length,
 				break;
 			}
 
-			++(*offset);
 			error = parse_backslash(&comm, &comm_length, &comm_maxlen, words,
 								offset);
 
@@ -1201,7 +1200,7 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 				goto envsubst;
 		}
 		while (isdigit(words[++*offset]));
-	} else if (strchr("*@$", words[*offset]) != NULL) {
+	} else if (words[*offset] != '\0' && strchr("*@$", words[*offset]) != NULL) {
 		/* Special parameter. */
 		special = 1;
 		env = w_addchar(env, &env_length, &env_maxlen, words[*offset]);
@@ -1237,7 +1236,8 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 			break;
 
 		case ':':
-			if (strchr("-=?+", words[1 + *offset]) == NULL)
+			if (words[1 + *offset] == '\0'
+				|| strchr("-=?+", words[1 + *offset]) == NULL)
 				goto syntax;
 
 			colon_seen = 1;
