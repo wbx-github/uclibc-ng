@@ -808,6 +808,10 @@ exec_comm(char *comm, char **word, size_t * word_length,
 	char *buffer;
 	pid_t pid;
 
+	/* Do nothing if command substitution should not succeed.  */
+	if (flags & WRDE_NOCMD)
+		return WRDE_CMDSUB;
+
 	/* Don't fork() unless necessary */
 	if (!comm || !*comm)
 		return 0;
