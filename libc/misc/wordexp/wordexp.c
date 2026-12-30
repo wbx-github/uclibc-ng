@@ -46,14 +46,6 @@
  * This is a recursive-descent-style word expansion routine.
  */
 
-/* These variables are defined and initialized in the startup code.  */
-/*extern int __libc_argc;*/
-/*extern char **__libc_argv;*/
-
-/* FIXME!!!! */
-int attribute_hidden __libc_argc;
-char attribute_hidden **__libc_argv;
-
 /* Some forward declarations */
 static int parse_dollars(char **word, size_t * word_length,
 						 size_t * max_length, const char *words,
@@ -1301,9 +1293,9 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 
 	if (env == NULL) {
 		if (seen_hash) {
-			/* $# expands to the number of positional parameters */
-			buffer[20] = '\0';
-			value = _itoa(__libc_argc - 1, buffer);
+			/* $# expands to the number of positional parameters.
+			 * The library does not keep argv, so there are none. */
+			value = strcpy(buffer, "0");
 			seen_hash = 0;
 		} else {
 			/* Just $ on its own */
@@ -1313,85 +1305,18 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 		}
 	}
 	/* Is it a numeric parameter? */
-	else if (isdigit(env[0])) {
-		int n = atoi(env);
-
-		if (n >= __libc_argc)
-			/* Substitute NULL. */
-			value = NULL;
-		else
-			/* Replace with appropriate positional parameter. */
-			value = __libc_argv[n];
-	}
+	else if (isdigit(env[0]))
+		value = NULL;
 	/* Is it a special parameter? */
 	else if (special) {
 		/* Is it `$$'? */
-		if (*env == '$') {
-			buffer[20] = '\0';
+		if (*env == '$')
 			value = _itoa(getpid(), buffer);
-		}
-		/* Is it `${#*}' or `${#@}'? */
-		else if ((*env == '*' || *env == '@') && seen_hash) {
-			buffer[20] = '\0';
-			value = _itoa(__libc_argc > 0 ? __libc_argc - 1 : 0,
-							   buffer);
-			*word = w_addstr(*word, word_length, max_length, value);
-			free(env);
-			free(pattern);
-			return *word ? 0 : WRDE_NOSPACE;
-		}
-		/* Is it `$*' or `$@' (unquoted) ? */
-		else if (*env == '*' || (*env == '@' && !quoted)) {
-			size_t plist_len = 0;
-			int p;
-			char *end;
-
-			/* Build up value parameter by parameter (copy them) */
-			for (p = 1; __libc_argv[p]; ++p)
-				plist_len += strlen(__libc_argv[p]) + 1;	/* for space */
-			value = malloc(plist_len);
-			if (value == NULL)
-				goto no_space;
-			end = value;
-			*end = 0;
-			for (p = 1; __libc_argv[p]; ++p) {
-				if (p > 1)
-					*end++ = ' ';
-				end = stpcpy(end, __libc_argv[p]);
-			}
-
-			free_value = 1;
-		} else {
-			/* Must be a quoted `$@' */
-			assert(*env == '@' && quoted);
-
-			/* Each parameter is a separate word ("$@") */
-			if (__libc_argc == 2)
-				value = __libc_argv[1];
-			else if (__libc_argc > 2) {
-				int p;
-
-				/* Append first parameter to current word. */
-				value = w_addstr(*word, word_length, max_length,
-								 __libc_argv[1]);
-				if (value == NULL || w_addword(pwordexp, value))
-					goto no_space;
-
-				for (p = 2; __libc_argv[p + 1]; p++) {
-					char *newword = strdup(__libc_argv[p]);
-
-					if (newword == NULL || w_addword(pwordexp, newword))
-						goto no_space;
-				}
-
-				/* Start a new word with the last parameter. */
-				*word = w_newword(word_length, max_length);
-				value = __libc_argv[p];
-			} else {
-				free(env);
-				free(pattern);
-				return 0;
-			}
+		else {
+			/* `$*' or `$@': set, but empty.  Not a string constant,
+			 * the pattern actions below write to it. */
+			buffer[0] = '\0';
+			value = buffer;
 		}
 	} else
 		value = getenv(env);
@@ -1670,12 +1595,9 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 			if (!colon_seen && value)
 				/* Substitute NULL */
 				;
-			else if (*pattern)
-				fprintf(stderr, "%s: %s\n", env, pattern);
-			else {
-				fprintf(stderr, "%s: parameter null or not set\n", env);
-				error = WRDE_BADVAL;
-			}
+			else
+				fprintf(stderr, "%s: %s\n", env, pattern && *pattern
+						? pattern : "parameter null or not set");
 
 			if (free_value)
 				free(value);
@@ -1735,6 +1657,9 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 			if (free_value)
 				free(value);
 
+			if (special)
+				goto syntax;
+
 			value = pattern ? strdup(pattern) : pattern;
 			free_value = 1;
 
@@ -1761,10 +1686,8 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 		*word = w_addstr(*word, word_length, max_length,
 						 _itoa(value ? strlen(value) : 0,
 									param_length));
-		if (free_value) {
-			assert(value != NULL);
+		if (free_value)
 			free(value);
-		}
 
 		return *word ? 0 : WRDE_NOSPACE;
 	}
