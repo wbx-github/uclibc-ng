@@ -36,17 +36,32 @@ typedef unsigned long int msglen_t;
 struct msqid_ds
 {
   struct ipc_perm msg_perm;	/* structure describing operation permission */
+#ifdef __UCLIBC_USE_TIME64__
+  unsigned long int msg_stime_internal_2;	/* time of last msgsnd command */
+  unsigned long int msg_stime_internal_1;
+  unsigned long int msg_rtime_internal_2;	/* time of last msgrcv command */
+  unsigned long int msg_rtime_internal_1;
+  unsigned long int msg_ctime_internal_2;	/* time of last change */
+  unsigned long int msg_ctime_internal_1;
+#else
   unsigned int __pad1;
   __time_t msg_stime;		/* time of last msgsnd command */
   unsigned int __pad2;
   __time_t msg_rtime;		/* time of last msgrcv command */
   unsigned int __pad3;
   __time_t msg_ctime;		/* time of last change */
+#endif
   unsigned long int __msg_cbytes; /* current number of bytes on queue */
   msgqnum_t msg_qnum;		/* number of messages currently on queue */
   msglen_t msg_qbytes;		/* max number of bytes allowed on queue */
   __pid_t msg_lspid;		/* pid of last msgsnd() */
   __pid_t msg_lrpid;		/* pid of last msgrcv() */
+#ifdef __UCLIBC_USE_TIME64__
+  __time_t msg_stime;		/* time of last msgsnd command */
+  __time_t msg_rtime;		/* time of last msgrcv command */
+  __time_t msg_ctime;		/* time of last change */
+# define __MSQID_DS_TIME64_SPLIT 1
+#endif
   unsigned long int __uclibc_unused1;
   unsigned long int __uclibc_unused2;
 };
