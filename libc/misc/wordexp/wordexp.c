@@ -268,7 +268,7 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 		/* Tilde appears on its own */
 		uid_t uid;
 		struct passwd pwd, *tpwd;
-		int buflen = 1000;
+		int buflen = MAX(1000, __UCLIBC_PWD_BUFFER_SIZE__);
 		char *home;
 		char *buffer;
 		int result;
@@ -286,13 +286,7 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 			uid = getuid();
 			buffer = alloca(buflen);
 
-			while ((result = getpwuid_r(uid, &pwd, buffer, buflen, &tpwd))
-					!= 0 && errno == ERANGE)
-			{
-				buflen += 1000;
-				buffer = alloca(buflen);
-			}
-
+			result = getpwuid_r(uid, &pwd, buffer, buflen, &tpwd);
 			if (result == 0 && tpwd != NULL && pwd.pw_dir != NULL) {
 				*word = w_addstr(*word, word_length, max_length, pwd.pw_dir);
 				if (*word == NULL)
@@ -307,16 +301,14 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 		/* Look up user name in database to get home directory */
 		char *user = strndup(&words[1 + *offset], i - (1 + *offset));
 		struct passwd pwd, *tpwd;
-		int buflen = 1000;
+		int buflen = MAX(1000, __UCLIBC_PWD_BUFFER_SIZE__);
 		char *buffer = alloca(buflen);
 		int result;
 
-		while ((result = getpwnam_r(user, &pwd, buffer, buflen, &tpwd)) != 0
-			   && errno == ERANGE) {
-			buflen += 1000;
-			buffer = alloca(buflen);
-		}
+		if (user == NULL)
+			return WRDE_NOSPACE;
 
+		result = getpwnam_r(user, &pwd, buffer, buflen, &tpwd);
 		if (result == 0 && tpwd != NULL && pwd.pw_dir)
 			*word = w_addstr(*word, word_length, max_length, pwd.pw_dir);
 		else {
@@ -325,6 +317,7 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 			if (*word != NULL)
 				*word = w_addstr(*word, word_length, max_length, user);
 		}
+		free(user);
 
 		*offset = i - 1;
 	}
