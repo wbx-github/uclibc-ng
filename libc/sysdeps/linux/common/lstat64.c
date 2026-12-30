@@ -10,8 +10,10 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "xstatconv.h"
 
-#if defined __NR_fstatat64 && !defined __NR_lstat && !defined(__UCLIBC_USE_TIME64__)
+#if defined __NR_fstatat64 && (!defined __NR_lstat || !defined __KERNEL_STAT_NEEDS_CONV) \
+    && !defined(__UCLIBC_USE_TIME64__)
 # include <fcntl.h>
 
 int lstat64(const char *file_name, struct stat64 *buf)
@@ -48,7 +50,6 @@ libc_hidden_def(lstat64)
 
 /* For systems which have both, prefer the old one */
 #elif defined __NR_lstat64
-# include "xstatconv.h"
 # define __NR___syscall_lstat64 __NR_lstat64
 static __always_inline _syscall2(int, __syscall_lstat64, const char *, file_name,
 				 struct kernel_stat64 *, buf)

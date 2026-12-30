@@ -14,7 +14,8 @@
 
 #include "xstatconv.h"
 
-#if defined __NR_fstat64 && !defined __NR_fstat && !defined(__UCLIBC_USE_TIME64__)
+#if defined __NR_fstat64 && (!defined __NR_fstat || !defined __KERNEL_STAT_NEEDS_CONV) \
+    && !defined(__UCLIBC_USE_TIME64__)
 int fstat(int fd, struct stat *buf)
 {
 	return INLINE_SYSCALL(fstat64, 2, fd, buf);

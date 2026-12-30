@@ -9,9 +9,11 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "xstatconv.h"
 #include <bits/uClibc_arch_features.h>
 
-#if defined __NR_fstatat64 && !defined __NR_lstat && !defined(__UCLIBC_USE_TIME64__)
+#if defined __NR_fstatat64 && (!defined __NR_lstat || !defined __KERNEL_STAT_NEEDS_CONV) \
+    && !defined(__UCLIBC_USE_TIME64__)
 # include <fcntl.h>
 
 int lstat(const char *file_name, struct stat *buf)
@@ -48,7 +50,6 @@ libc_hidden_def(lstat)
 
 /* For systems which have both, prefer the old one */
 #else
-# include "xstatconv.h"
 int lstat(const char *file_name, struct stat *buf)
 {
 	int result;

@@ -9,11 +9,13 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "xstatconv.h"
 #include <bits/uClibc_arch_features.h>
 
 #undef stat
 
-#if defined __NR_fstatat64 && !defined __NR_stat && !defined(__UCLIBC_USE_TIME64__)
+#if defined __NR_fstatat64 && (!defined __NR_stat || !defined __KERNEL_STAT_NEEDS_CONV) \
+    && !defined(__UCLIBC_USE_TIME64__)
 # include <fcntl.h>
 
 int stat(const char *file_name, struct stat *buf)
@@ -43,7 +45,6 @@ int stat(const char *file_name, struct stat *buf)
 	return rc;
 }
 #else
-# include "xstatconv.h"
 
 int stat(const char *file_name, struct stat *buf)
 {
