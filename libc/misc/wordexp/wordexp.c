@@ -2050,7 +2050,9 @@ int wordexp(const char *words, wordexp_t * we, int flags)
 	if (flags & WRDE_REUSE) {
 		/* Minimal implementation of WRDE_REUSE for now */
 		wordfree(we);
+		old_word.we_wordc = 0;
 		old_word.we_wordv = NULL;
+		flags &= ~WRDE_APPEND;
 	}
 
 	if ((flags & WRDE_APPEND) == 0) {
