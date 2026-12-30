@@ -131,6 +131,18 @@ static char *w_addstr(char *buffer, size_t * actlen, size_t * maxlen,
 	return w_addmem(buffer, actlen, maxlen, str, len);
 }
 
+/* Add the value of an expansion.  Nothing to add is not an error, though
+ * the word may still be NULL then.  */
+static int w_addvalue(char **word, size_t * actlen, size_t * maxlen,
+					  const char *value)
+{
+	if (*value == '\0')
+		return 0;
+
+	*word = w_addstr(*word, actlen, maxlen, value);
+	return *word ? 0 : WRDE_NOSPACE;
+}
+
 /* Add a word to the wordlist */
 static int w_addword(wordexp_t * pwordexp, char *word)
 {
@@ -278,20 +290,16 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 		   HOME is unset. */
 
 		home = getenv("HOME");
-		if (home != NULL) {
-			*word = w_addstr(*word, word_length, max_length, home);
-			if (*word == NULL)
-				return WRDE_NOSPACE;
-		} else {
+		if (home != NULL)
+			return w_addvalue(word, word_length, max_length, home);
+		else {
 			uid = getuid();
 			buffer = alloca(buflen);
 
 			result = getpwuid_r(uid, &pwd, buffer, buflen, &tpwd);
-			if (result == 0 && tpwd != NULL && pwd.pw_dir != NULL) {
-				*word = w_addstr(*word, word_length, max_length, pwd.pw_dir);
-				if (*word == NULL)
-					return WRDE_NOSPACE;
-			} else {
+			if (result == 0 && tpwd != NULL && pwd.pw_dir != NULL)
+				return w_addvalue(word, word_length, max_length, pwd.pw_dir);
+			else {
 				*word = w_addchar(*word, word_length, max_length, '~');
 				if (*word == NULL)
 					return WRDE_NOSPACE;
@@ -309,9 +317,11 @@ parse_tilde(char **word, size_t * word_length, size_t * max_length,
 			return WRDE_NOSPACE;
 
 		result = getpwnam_r(user, &pwd, buffer, buflen, &tpwd);
-		if (result == 0 && tpwd != NULL && pwd.pw_dir)
-			*word = w_addstr(*word, word_length, max_length, pwd.pw_dir);
-		else {
+		if (result == 0 && tpwd != NULL && pwd.pw_dir) {
+			free(user);
+			*offset = i - 1;
+			return w_addvalue(word, word_length, max_length, pwd.pw_dir);
+		} else {
 			/* (invalid login name) */
 			*word = w_addchar(*word, word_length, max_length, '~');
 			if (*word != NULL)
@@ -1690,11 +1700,11 @@ parse_param(char **word, size_t * word_length, size_t * max_length,
 
 	if (quoted || !pwordexp) {
 		/* Quoted - no field split */
-		*word = w_addstr(*word, word_length, max_length, value);
+		error = w_addvalue(word, word_length, max_length, value);
 		if (free_value)
 			free(value);
 
-		return *word ? 0 : WRDE_NOSPACE;
+		return error;
 	} else {
 		/* Need to field-split */
 		char *value_copy = strdup(value);	/* Don't modify value */
