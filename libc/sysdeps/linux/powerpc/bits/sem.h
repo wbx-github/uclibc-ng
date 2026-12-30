@@ -40,21 +40,21 @@
 struct semid_ds
 {
   struct ipc_perm sem_perm;            /* operation permission struct */
-#if __WORDSIZE == 32
+#if __WORDSIZE == 32 && !defined(__UCLIBC_USE_TIME64__)
   unsigned int __uclibc_unused1;
 #endif
 #if defined(__UCLIBC_USE_TIME64__)
-  unsigned long int __sem_otime_internal_1; /* last semop() time */
-  unsigned long int __sem_otime_internal_2;
+  unsigned long int __sem_otime_internal_2; /* last semop() time */
+  unsigned long int __sem_otime_internal_1;
 #else
   __time_t sem_otime;                  /* last semop() time */
 #endif
-#if __WORDSIZE == 32
+#if __WORDSIZE == 32 && !defined(__UCLIBC_USE_TIME64__)
   unsigned int __uclibc_unused2;
 #endif
 #if defined(__UCLIBC_USE_TIME64__)
-  unsigned long int __sem_ctime_internal_1; /* last time changed by semctl() */
-  unsigned long int __sem_ctime_internal_2;
+  unsigned long int __sem_ctime_internal_2; /* last time changed by semctl() */
+  unsigned long int __sem_ctime_internal_1;
 #else
   __time_t sem_ctime;                  /* last time changed by semctl() */
 #endif

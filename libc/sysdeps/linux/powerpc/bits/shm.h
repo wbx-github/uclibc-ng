@@ -49,6 +49,14 @@ typedef unsigned long int shmatt_t;
 struct shmid_ds
   {
     struct ipc_perm shm_perm;          /* operation permission struct */
+#ifdef __UCLIBC_USE_TIME64__
+    unsigned long int __shm_atime_internal_2;	/* time of last shmat() */
+    unsigned long int __shm_atime_internal_1;
+    unsigned long int __shm_dtime_internal_2;	/* time of last shmdt() */
+    unsigned long int __shm_dtime_internal_1;
+    unsigned long int __shm_ctime_internal_2;	/* time of last change by shmctl() */
+    unsigned long int __shm_ctime_internal_1;
+#else
 #if __WORDSIZE == 32
     unsigned int __uclibc_unused1;
 #endif
@@ -61,6 +69,7 @@ struct shmid_ds
     unsigned int __uclibc_unused3;
 #endif
     __time_t shm_ctime;			/* time of last change by shmctl() */
+#endif
 #if __WORDSIZE == 32
     unsigned int __uclibc_unused4;
 #endif
@@ -70,6 +79,12 @@ struct shmid_ds
     shmatt_t shm_nattch;               /* number of current attaches */
     unsigned long __uclibc_unused5;
     unsigned long __uclibc_unused6;
+#ifdef __UCLIBC_USE_TIME64__
+    __time_t shm_atime;		/* time of last shmat() */
+    __time_t shm_dtime;		/* time of last shmdt() */
+    __time_t shm_ctime;		/* time of last change by shmctl() */
+# define __SHMID_DS_TIME64_SPLIT 1
+#endif
   };
 
 #ifdef __USE_MISC
