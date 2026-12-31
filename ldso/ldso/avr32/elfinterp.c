@@ -177,12 +177,13 @@ static int _dl_do_reloc(struct elf_resolve *tpnt, struct r_scope_elem *scope,
 	return 0;
 }
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 					   unsigned long rel_addr,
 					   unsigned long rel_size)
 {
 	/* TODO: Might want to support this in order to get faster
 	 * startup times... */
+	return 0;
 }
 
 int _dl_parse_relocation_information(struct dyn_elf *rpnt,

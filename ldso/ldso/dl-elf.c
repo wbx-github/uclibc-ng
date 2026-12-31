@@ -1173,9 +1173,10 @@ int _dl_fixup(struct dyn_elf *rpnt, struct r_scope_elem *scope, int now_flag)
 	     (now_flag && !(tpnt->rtld_flags & now_flag)))) {
 		tpnt->rtld_flags |= now_flag;
 		if (!(tpnt->rtld_flags & RTLD_NOW)) {
-			_dl_parse_lazy_relocation_information(rpnt,
+			if (_dl_parse_lazy_relocation_information(rpnt,
 					tpnt->dynamic_info[DT_JMPREL],
-					tpnt->dynamic_info [DT_PLTRELSZ]);
+					tpnt->dynamic_info [DT_PLTRELSZ]))
+				goof++;
 		} else {
 			goof += _dl_parse_relocation_information(rpnt, scope,
 					tpnt->dynamic_info[DT_JMPREL],

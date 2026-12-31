@@ -600,15 +600,16 @@ _dl_do_lazy_reloc(struct elf_resolve *tpnt, struct r_scope_elem *scope,
 	return 0;
 }
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	unsigned long rel_addr, unsigned long rel_size)
 {
 	/* Without the stub there is no way into the resolver.  */
 	if (rpnt->dyn->dynamic_info[DT_HPPA_GOT_IDX])
-		(void)_dl_parse(rpnt->dyn, NULL, rel_addr, rel_size, _dl_do_lazy_reloc);
+		return _dl_parse(rpnt->dyn, NULL, rel_addr, rel_size, _dl_do_lazy_reloc);
 	else
 		_dl_parse_relocation_information(rpnt,
 			&_dl_loaded_modules->symbol_scope, rel_addr, rel_size);
+	return 0;
 }
 
 int _dl_parse_relocation_information(struct dyn_elf *rpnt,

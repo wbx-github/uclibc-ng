@@ -335,7 +335,7 @@ _dl_do_reloc (struct elf_resolve *tpnt,struct r_scope_elem *scope,
 	return 0;
 }
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	unsigned long rel_addr, unsigned long rel_size)
 {
 	struct elf_resolve *tpnt = rpnt->dyn;
@@ -354,7 +354,7 @@ void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 		/* Relocate everything in .plt by the load address offset.  */
 		while (num_plt_entries-- != 0)
 			*plt++ += tpnt->loadaddr;
-		return;
+		return 0;
 	}
 
 	rel_offset_words = PLT_DATA_START_WORDS(num_plt_entries);
@@ -385,6 +385,7 @@ void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	PPC_ICBI (plt);
 	PPC_ICBI (plt + rel_offset_words - 1);
 	PPC_ISYNC;
+	return 0;
 }
 
 static __inline__ int

@@ -213,12 +213,13 @@ _dl_do_reloc (struct elf_resolve *tpnt, struct r_scope_elem *scope,
 	return 0;
 }
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	unsigned long rel_addr, unsigned long rel_size)
 {
 	/* No lazy binding, see above.  */
 	(void) _dl_parse(rpnt->dyn, &_dl_loaded_modules->symbol_scope,
 			 rel_addr, rel_size, _dl_do_reloc);
+	return 0;
 }
 
 int _dl_parse_relocation_information(struct dyn_elf *rpnt,

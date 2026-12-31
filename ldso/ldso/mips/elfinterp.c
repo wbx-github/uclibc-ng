@@ -136,11 +136,11 @@ __dl_runtime_pltresolve(struct elf_resolve *tpnt, int reloc_entry)
 	return (unsigned long)new_addr;
 }
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	unsigned long rel_addr, unsigned long rel_size)
 {
 	/* Nothing to do */
-	return;
+	return 0;
 }
 
 int _dl_parse_relocation_information(struct dyn_elf *xpnt,

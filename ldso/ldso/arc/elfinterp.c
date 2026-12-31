@@ -274,7 +274,7 @@ static int _dl_parse(struct elf_resolve *tpnt, struct r_scope_elem *scope,
 	return res;
 }
 
-void
+int
 _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 				      unsigned long rel_addr,
 				      unsigned long rel_size)
@@ -293,7 +293,8 @@ _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	 * For ldso processing busybox binary, this skips over 380 relo entries
 	 */
 	if (rpnt->dyn->loadaddr != 0)
-		_dl_parse(rpnt->dyn, NULL, rel_addr, rel_size, ___DO_LAZY);
+		return _dl_parse(rpnt->dyn, NULL, rel_addr, rel_size, ___DO_LAZY);
+	return 0;
 }
 
 int

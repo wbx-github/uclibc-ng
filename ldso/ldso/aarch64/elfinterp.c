@@ -315,17 +315,30 @@ _dl_do_lazy_reloc (struct elf_resolve *tpnt, struct r_scope_elem *scope,
 
 	return 0;
 }
+#else
+/* Bind everything now.  Only a function may be missing: the program need
+   not call it.  */
+static int
+_dl_do_lazy_reloc (struct elf_resolve *tpnt, struct r_scope_elem *scope,
+		   ELF_RELOC *rpnt, ElfW(Sym) *symtab, char *strtab)
+{
+	int res = _dl_do_reloc(tpnt, scope, rpnt, symtab, strtab);
+
+	if (res > 0 && ELF_R_TYPE(rpnt->r_info) == R_AARCH64_JUMP_SLOT) {
+		_dl_dprintf(2, "\n%s: symbol '%s': can't resolve symbol\n",
+			    _dl_progname,
+			    strtab + symtab[ELF_R_SYM(rpnt->r_info)].st_name);
+		return 0;
+	}
+	return res;
+}
 #endif
 
-void _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
+int _dl_parse_lazy_relocation_information(struct dyn_elf *rpnt,
 	unsigned long rel_addr, unsigned long rel_size)
 {
-#ifdef __AARCH64_LAZY_RELOC_WORKS
-	(void)_dl_parse(rpnt->dyn, NULL, rel_addr, rel_size, _dl_do_lazy_reloc);
-#else
-	_dl_parse_relocation_information(rpnt, &_dl_loaded_modules->symbol_scope,
-									rel_addr, rel_size);
-#endif
+	return _dl_parse(rpnt->dyn, &_dl_loaded_modules->symbol_scope,
+			 rel_addr, rel_size, _dl_do_lazy_reloc);
 }
 
 int _dl_parse_relocation_information(struct dyn_elf *rpnt,
