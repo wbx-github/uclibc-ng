@@ -124,7 +124,7 @@ _dl_do_reloc(struct elf_resolve *tpnt, struct r_scope_elem *scope,
 
 		if (unlikely(!symbol_addr
 		    && ELF_ST_BIND(symtab[symtab_index].st_info) != STB_WEAK
-		    && ELF_ST_TYPE(symtab[symtab_index].st_info) != STT_TLS)) {
+		    && (ELF_ST_TYPE(symtab[symtab_index].st_info) != STT_TLS || !sym_ref.tpnt))) {
 			/* Non-fatal if called from dlopen, hence different ret code */
 			return 1;
 		}

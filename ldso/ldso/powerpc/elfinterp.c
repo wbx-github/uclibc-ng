@@ -211,7 +211,7 @@ _dl_do_reloc (struct elf_resolve *tpnt,struct r_scope_elem *scope,
 		 * here, so all bases should be covered.
 		 */
 		if (unlikely(!symbol_addr
-			&& (ELF_ST_TYPE(sym_ref.sym->st_info) != STT_TLS
+			&& ((ELF_ST_TYPE(sym_ref.sym->st_info) != STT_TLS || !sym_ref.tpnt)
 				&& ELF_ST_BIND(sym_ref.sym->st_info) != STB_WEAK)))
 			return 1;
 		if (_dl_trace_prelink) {
