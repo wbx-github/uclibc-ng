@@ -131,7 +131,7 @@ __asm__("	.text\n"
 
 __asm__("	.text\n"
 	"__c6x_cache_sync:\n"
-	"	   MVK .S2		330,B0\n"
+	"	   MVK .S2		" __stringify(__NR_cache_sync) ",B0\n"
 	"	   SWE\n"
 	"	   NOP\n"
 	"	   BNOP .S2		B3,5\n"
